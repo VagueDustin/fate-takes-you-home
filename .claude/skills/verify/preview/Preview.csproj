@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Not in the solution on purpose: only the verify skill builds this. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>FatePreview</AssemblyName>
+    <RootNamespace>FateTakesYouHome.Preview</RootNamespace>
+    <!-- The app is self-contained, and a self-contained exe can only be referenced by another. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\FateTakesYouHome\FateTakesYouHome.csproj" />
+    <Compile Include="..\..\..\..\tests\FateTakesYouHome.Tests\FakeHomeAssistantServer.cs" Link="FakeHomeAssistantServer.cs" />
+  </ItemGroup>
+
+</Project>
