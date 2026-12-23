@@ -19,7 +19,7 @@ It lives beside the clock. There is no browser inside it and nothing to install 
 <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-D4AF37?labelColor=16213E">
 <img alt="Written in Rust" src="https://img.shields.io/badge/Rust-native-D4AF37?labelColor=16213E">
 
-<img src="docs/images/hero.png" alt="The Home page with its tiles and rooms, and the tray panel open beside it">
+<img src="docs/pictures/hero.png" alt="The Home page with its tiles and rooms, and the tray panel open beside it">
 
 </div>
 
@@ -35,8 +35,8 @@ actually touch, and a full window for everything else.
 
 <table>
 <tr>
-<td width="50%"><img src="docs/images/details.png" alt="A heating details sheet with its target and modes"></td>
-<td width="50%"><img src="docs/images/shortcuts.png" alt="The Shortcuts page with keys for several devices"></td>
+<td width="50%"><img src="docs/pictures/details.png" alt="A heating details sheet with its target and modes"></td>
+<td width="50%"><img src="docs/pictures/shortcuts.png" alt="The Shortcuts page with keys for several devices"></td>
 </tr>
 <tr>
 <td valign="top"><strong>Every control a device has.</strong> Click the dots on a tile for its sheet: colour and white
@@ -45,8 +45,8 @@ temperature, heating modes and targets, fan speed, presets, and the last day of 
 one. Hold it to keep dimming. Each shortcut says in a sentence what it will do.</td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/images/arrange.png" alt="A Home page laid out with graphs, buttons, rooms and counts in different sizes"></td>
-<td width="50%"><img src="docs/images/appearance.png" alt="The Appearance page with its themes"></td>
+<td width="50%"><img src="docs/pictures/arrange.png" alt="A Home page laid out with graphs, buttons, rooms and counts in different sizes"></td>
+<td width="50%"><img src="docs/pictures/appearance.png" alt="The Appearance page with its themes"></td>
 </tr>
 <tr>
 <td valign="top"><strong>Arrange it in place.</strong> Home and the tray panel are made of tiles, buttons, graphs, rooms and
@@ -68,7 +68,7 @@ Also in it:
 - **Usable from the keyboard** throughout, with a name on every control for screen readers.
 
 <div align="center">
-<img src="docs/images/themes.png" alt="The Home page in six themes: FATE, Daybreak, Crimson, Nord, Rosé Pine and Cyberpunk">
+<img src="docs/pictures/themes.png" alt="The Home page in six themes: FATE, Daybreak, Crimson, Nord, Rosé Pine and Cyberpunk">
 </div>
 
 <sub>Every picture here is of Fernhollow, a house I made up. You can walk around it yourself without a
@@ -161,10 +161,9 @@ the smallest useful theme is six lines:
 Drop that in `%APPDATA%\VagueDustin Enterprises\Fate Takes You Home\Themes\` and it appears in the
 picker within a second. Edit it while the app is running and the interface repaints as you save.
 
-Themes control colours, typography, corner radii, button style, ornament density, the window
-backdrop, and every animation duration and easing curve, including how far the panel travels as
-it opens and what curve it settles on. There is a full editor with live preview if you would rather
-not write JSON, and a contrast checker that holds a theme to WCAG AA.
+Themes control colours, typography, corner radii, button style, and every animation duration and easing
+curve, including how far the panel travels as it opens and what curve it settles on. The editor checks a
+theme against WCAG AA for contrast.
 
 **[docs/THEMING.md](docs/THEMING.md)** is the whole reference.
 
