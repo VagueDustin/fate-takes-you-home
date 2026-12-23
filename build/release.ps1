@@ -4,9 +4,9 @@
 
 .DESCRIPTION
     A release is a version bump. Nobody pushes a tag: when a commit reaches main carrying a
-    VersionPrefix that has never been released, CI builds, tests and packages it as it would any
-    commit, and then this script publishes those same packages as the release, tagging the commit
-    they were built from. What a release carries is byte for byte what CI tested, and the tag
+    version in Cargo.toml that has never been released, CI builds, tests and packages it as it would
+    any commit, and then this script publishes those same packages as the release, tagging the
+    commit they were built from. What a release carries is byte for byte what CI tested, and the tag
     cannot disagree with the version inside the installer, because it is made from it.
 
     -Plan runs on every build, pull requests included, and fails on a bump that could not be
@@ -27,7 +27,7 @@
     The folder holding the MSI and portable zip the package job built.
 
 .PARAMETER Version
-    Pretend Directory.Build.props says this, to try the checks against the real releases.
+    Pretend Cargo.toml says this, to try the checks against the real releases.
 
 .EXAMPLE
     ./build/release.ps1 -Plan
@@ -74,10 +74,10 @@ function Stop-Release([string]$message) {
 }
 
 function Get-ProjectVersion {
-    $props = Get-Content (Join-Path $repoRoot 'Directory.Build.props') -Raw
+    $manifest = Get-Content (Join-Path $repoRoot 'Cargo.toml') -Raw
 
-    if ($props -notmatch '<VersionPrefix>([^<]+)</VersionPrefix>') {
-        Stop-Release 'Could not read VersionPrefix from Directory.Build.props.'
+    if ($manifest -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') {
+        Stop-Release 'Could not read the version from [workspace.package] in Cargo.toml.'
     }
 
     return $Matches[1].Trim()
@@ -146,7 +146,7 @@ function Get-ReleasePlan([string]$version) {
             ''
         }
 
-        Stop-Release "VersionPrefix '$version' is not a plain major.minor.patch, such as 0.4.0.$why"
+        Stop-Release "The version '$version' is not a plain major.minor.patch, such as 0.4.0.$why"
     }
 
     $tag = "v$version"
@@ -174,12 +174,12 @@ function Get-ReleasePlan([string]$version) {
     # The app offers only a newer version than it has, so this one would reach nobody, and it would
     # still become the "latest" release that a new install downloads.
     if ($latest -and [version]$version -le $latest) {
-        Stop-Release ("VersionPrefix is $version, which is not newer than the latest release, " +
+        Stop-Release ("The version is $version, which is not newer than the latest release, " +
             "$latest. Every install already has something newer, and new installs would be given this.")
     }
 
     if (-not (Get-ChangelogSection $version)) {
-        Stop-Release ("VersionPrefix is $version, which has not been released, but CHANGELOG.md " +
+        Stop-Release ("The version is $version, which has not been released, but CHANGELOG.md " +
             "has no '## [$version]' section to publish as its notes. ./build/bump-version.ps1 " +
             'moves the version and the changelog on together.')
     }
@@ -190,7 +190,7 @@ function Get-ReleasePlan([string]$version) {
 
     if ($tagCommit -and $tagCommit -ne $commit) {
         Stop-Release ("The tag $tag already exists, at $tagCommit, but this is $commit. Delete " +
-            'the tag if it was made by mistake, or move VersionPrefix on.')
+            'the tag if it was made by mistake, or move the version on.')
     }
 
     return [pscustomobject]@{ Version = $version; Release = $true; Reason = "$version has not been released." }
@@ -212,7 +212,7 @@ if ($Plan) {
     $verdict = if ($due.Release) {
         "Version $Version is due a release. On main, CI publishes it once it is built and tested."
     } else {
-        "Nothing to release: $($due.Reason) Changing VersionPrefix is what makes a release."
+        "Nothing to release: $($due.Reason) Changing the version in Cargo.toml is what makes a release."
     }
 
     Write-Host $verdict
@@ -239,10 +239,11 @@ if (-not $due.Release) {
 $tag = "v$Version"
 $msi = Join-Path $Artifacts "FateTakesYouHome-$Version-win-x64.msi"
 $zip = Join-Path $Artifacts "FateTakesYouHome-$Version-portable-win-x64.zip"
+$sums = Join-Path $Artifacts "FateTakesYouHome-$Version-SHA256SUMS.txt"
 
 # The packages carry their version in their names. If these are missing, what was built is not
 # the version the release would be called, and publishing it would ship one under another's name.
-foreach ($package in $msi, $zip) {
+foreach ($package in $msi, $zip, $sums) {
     if (-not (Test-Path $package)) {
         Stop-Release "The packages do not include $(Split-Path -Leaf $package), so they were not built as $Version."
     }
@@ -257,7 +258,7 @@ Write-Host $notes
 Write-Host ''
 
 if ($PSCmdlet.ShouldProcess("$tag at $commit, with $(Split-Path -Leaf $msi) and $(Split-Path -Leaf $zip)", 'Publish the release')) {
-    gh release create $tag @repoArgs --target $commit --title "Fate Takes You Home $Version" --notes-file $notesFile $msi $zip
+    gh release create $tag @repoArgs --target $commit --title "Fate Takes You Home $Version" --notes-file $notesFile $msi $zip $sums
 
     if ($LASTEXITCODE -ne 0) {
         Stop-Release "gh could not publish $tag."

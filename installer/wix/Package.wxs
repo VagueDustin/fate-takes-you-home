@@ -4,16 +4,15 @@
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
 
   <!--
-    The installer.
+    The installer, built by build/publish.ps1. Per-machine, into Program Files, where the app itself
+    never writes: settings, themes and logs all live under the user's profile.
 
-    Per-machine, into C:\Program Files\VagueDustin Enterprises\Fate Takes You Home. The application
-    itself never writes there (settings, themes and logs all live under the user's profile), so
-    the install directory can stay read-only for standard users, which is what Program Files is for.
+    It replaces every version before it, the .NET ones up to 0.6.1 included. Their updater runs this
+    file with /passive and then starts FateTakesYouHome.exe in the usual folder, so the UpgradeCode,
+    that folder and that name must never change.
 
-    Autostart is deliberately not written here. It is a per-user setting, this is a per-machine
-    install, and an MSI writing HKCU for whoever happened to run it is the classic way to end up
-    with a startup entry the next user cannot find or remove. The application manages its own
-    Run key from Settings, where it needs no elevation.
+    Starting with Windows is left to the app's own Settings page. It is a choice each person makes,
+    and this installs for everybody.
   -->
 
   <Package
@@ -29,34 +28,33 @@
       Description="Fate Takes You Home: a desktop control surface for Home Assistant"
       Manufacturer="VagueDustin Enterprises" />
 
-    <!-- Replace an older version in place rather than leaving two entries in Programs and
-         Features. Downgrades are refused with a message rather than silently half-applied. -->
+    <!--
+      The same version may replace itself, because Windows Installer cannot tell 1.0.0-dev from
+      1.0.0. Without this, going from one to the other would leave both in Installed apps.
+    -->
     <MajorUpgrade
       AllowDowngrades="no"
+      AllowSameVersionUpgrades="yes"
       DowngradeErrorMessage="A newer version of Fate Takes You Home is already installed. Uninstall it first if you really mean to go back."
       Schedule="afterInstallValidate" />
 
-    <MediaTemplate EmbedCab="yes" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
 
-    <!-- Windows 10 1809 is the floor: the app targets .NET 10, and the tray placement relies on
-         per-monitor v2 DPI awareness, which is not dependable before it. -->
     <Launch
       Condition="Installed OR (VersionNT &gt;= 603)"
       Message="Fate Takes You Home requires Windows 10 or later." />
 
-    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
     <Property Id="ARPHELPLINK" Value="https://github.com/VagueDustin/fate-takes-you-home" />
     <Property Id="ARPURLINFOABOUT" Value="https://github.com/VagueDustin/fate-takes-you-home" />
     <Property Id="ARPNOREPAIR" Value="1" />
 
-    <Icon Id="AppIcon" SourceFile="$(var.PublishDir)\FateTakesYouHome.exe" />
+    <!-- Not taken from the program, which would put a second copy of all of it in here. -->
+    <Icon Id="AppIcon.ico" SourceFile="$(var.IconFile)" />
 
     <!--
-      Shut the running copy down before replacing its files.
-
-      Without this the installer hits a locked FateTakesYouHome.exe and asks the user to close an
-      app whose only window is a tray icon they may not realise is running. CloseApplication sends
-      it a close message first and only then falls back to ending the process.
+      Ask a running copy to leave before replacing it. It has no window to close that anybody would
+      think of, only a tray icon.
     -->
     <util:CloseApplication
       Id="CloseFateTakesYouHome"
@@ -65,6 +63,28 @@
       EndSessionMessage="yes"
       RebootPrompt="no"
       Timeout="10" />
+
+    <!--
+      An update from the app shows no questions, so a folder chosen the first time has to be looked
+      up. One given on the command line still wins.
+    -->
+    <Property Id="PREVIOUSFOLDER">
+      <RegistrySearch
+        Id="FindPreviousFolder"
+        Root="HKLM"
+        Key="Software\VagueDustin Enterprises\Fate Takes You Home"
+        Name="InstallFolder"
+        Type="raw"
+        Bitness="always64" />
+    </Property>
+    <!-- Secure, so that the choice is still there after Windows has asked for permission. -->
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <SetProperty
+      Id="INSTALLFOLDER"
+      Value="[PREVIOUSFOLDER]"
+      After="AppSearch"
+      Sequence="first"
+      Condition="PREVIOUSFOLDER AND NOT INSTALLFOLDER" />
 
     <!-- ================================================================ layout -->
 
@@ -85,9 +105,23 @@
       <ComponentGroupRef Id="Shortcuts" />
     </Feature>
 
+    <!-- The themes and the fonts are inside the program, so this is all there is. -->
     <ComponentGroup Id="ApplicationFiles" Directory="INSTALLFOLDER">
-      <!-- Harvested from the publish output, so a new dependency needs no change here. -->
-      <Files Include="$(var.PublishDir)\**" />
+      <Component Id="Program" Guid="*">
+        <File Id="Program" Source="$(var.AppDir)\FateTakesYouHome.exe" KeyPath="yes" />
+        <RegistryValue
+          Root="HKLM"
+          Key="Software\VagueDustin Enterprises\Fate Takes You Home"
+          Name="InstallFolder"
+          Type="string"
+          Value="[INSTALLFOLDER]" />
+      </Component>
+      <Component Id="Licence" Guid="*">
+        <File Id="Licence" Source="$(var.AppDir)\LICENSE.txt" KeyPath="yes" />
+      </Component>
+      <Component Id="Notices" Guid="*">
+        <File Id="Notices" Source="$(var.AppDir)\THIRD-PARTY-NOTICES.txt" KeyPath="yes" />
+      </Component>
     </ComponentGroup>
 
     <ComponentGroup Id="Shortcuts">
@@ -99,10 +133,7 @@
           Target="[INSTALLFOLDER]FateTakesYouHome.exe"
           WorkingDirectory="INSTALLFOLDER" />
 
-        <!--
-          A second shortcut for the tray panel. Windows lets a shortcut carry a hotkey, so this is
-          what somebody assigns a key combination to when they want the panel without the mouse.
-        -->
+        <!-- For the tray panel, so that it can be given a key combination in Windows. -->
         <Shortcut
           Id="PanelShortcut"
           Name="Fate Takes You Home (Panel)"
@@ -129,9 +160,6 @@
     <ui:WixUI Id="WixUI_InstallDir" InstallDirectory="INSTALLFOLDER" />
 
     <WixVariable Id="WixUILicenseRtf" Value="$(var.LicenseRtf)" />
-
-    <!-- The house style instead of the stock red wheel. Both bitmaps are drawn at build time by
-         build/make-installer-art.ps1, so they follow the mark and the palette. -->
     <WixVariable Id="WixUIBannerBmp" Value="$(var.ArtDir)\banner.bmp" />
     <WixVariable Id="WixUIDialogBmp" Value="$(var.ArtDir)\dialog.bmp" />
 
@@ -146,13 +174,8 @@
       Return="asyncNoWait"
       Impersonate="yes" />
 
-    <!--
-      Launched from the Finish button, not from the execute sequence. An action scheduled after
-      InstallFinalize runs while the exit dialog is still on screen, so the app popped up before
-      Finish was clicked, and unticking the checkbox did nothing because the sequence had already
-      read it. Publishing on Finish runs it at the moment the choice is actually made, in the
-      non-elevated UI process, so the app starts as the signed-in user.
-    -->
+    <!-- From the Finish button, which runs as the person at the screen and after the box has been
+         ticked or not. An update from the app shows no such page, and starts the app by itself. -->
     <UI>
       <Publish
         Dialog="ExitDialog"

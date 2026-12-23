@@ -1,43 +1,55 @@
 <#
 .SYNOPSIS
-    Builds the release artifacts: a self-contained publish, a portable zip, and an MSI.
+    Builds what is handed out: a portable zip, an MSI and their SHA-256 sums.
 
 .DESCRIPTION
-    Produces everything in artifacts/. Nothing is installed and nothing outside the repository is
-    touched. Run the MSI yourself when you are ready.
+    Produces everything in artifacts/. Nothing is installed and nothing outside the repository
+    and cargo's target folder is touched. Run the MSI yourself when you are ready.
 
-    The publish is self-contained on purpose. Asking somebody to find and install the .NET Desktop
-    Runtime before a tray utility will run is a bad first five minutes, and the size difference is
-    a download, not a decision.
+    The version is the one in Cargo.toml. There is no way to give another, because the program says
+    that one about itself and looks for updates by it.
 
-.PARAMETER Configuration
-    Build configuration. Release unless you are debugging the packaging itself.
+    To sign the program and the MSI, set these before running it:
 
-.PARAMETER Version
-    Overrides the version stamped into the assemblies and the MSI. Defaults to the VersionPrefix
-    in Directory.Build.props.
+        FATE_SIGN_CERTIFICATE   a .pfx file, or the thumbprint of a certificate in the Windows store
+        FATE_SIGN_PASSWORD      the password of the .pfx, if it has one
+        FATE_SIGN_TIMESTAMP     a timestamp server instead of DigiCert's, or "none"
+
+.PARAMETER OutDir
+    Where to put the results. artifacts unless given.
 
 .PARAMETER SkipInstaller
     Produce only the portable build. Useful when the WiX toolset is not installed.
 
+.PARAMETER SkipTests
+    Leave the tests out, for CI, where they have just been run.
+
 .EXAMPLE
     ./build/publish.ps1
-    ./build/publish.ps1 -Version 0.2.0
+    ./build/publish.ps1 -SkipInstaller
 #>
+#Requires -Version 7
 [CmdletBinding()]
 param(
-    [string]$Configuration = 'Release',
-    [string]$Version,
-    [switch]$SkipInstaller
+    [string]$OutDir,
+    [switch]$SkipInstaller,
+    [switch]$SkipTests
 )
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$appProject = Join-Path $repoRoot 'src/FateTakesYouHome/FateTakesYouHome.csproj'
-$artifacts = Join-Path $repoRoot 'artifacts'
-$publishDir = Join-Path $artifacts 'publish'
+$manifest = Join-Path $repoRoot 'Cargo.toml'
+if (-not $OutDir) { $OutDir = Join-Path $repoRoot 'artifacts' }
+$OutDir = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($OutDir)
+
+$appDir = Join-Path $OutDir 'app'
+$portableDir = Join-Path $OutDir 'portable'
+$workDir = Join-Path $OutDir 'installer'
+
+# crates/fate-app/src/folders.rs has it too.
+$programName = 'FateTakesYouHome.exe'
 
 function Write-Step($message) {
     Write-Host ''
@@ -46,194 +58,212 @@ function Write-Step($message) {
 
 # ---------------------------------------------------------------- version
 
-if (-not $Version) {
-    $props = Get-Content (Join-Path $repoRoot 'Directory.Build.props') -Raw
-    if ($props -match '<VersionPrefix>([^<]+)</VersionPrefix>') {
-        $Version = $Matches[1]
-    } else {
-        throw 'Could not read VersionPrefix from Directory.Build.props. Pass -Version instead.'
+if ((Get-Content $manifest -Raw) -notmatch '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"') {
+    throw 'Could not read the version from [workspace.package] in Cargo.toml.'
+}
+$version = $Matches[1]
+
+# Windows Installer takes numbers only, and compares the first three.
+$msiVersion = ($version -split '[-+]')[0]
+
+Write-Host "Fate Takes You Home $version" -ForegroundColor White
+
+# ---------------------------------------------------------------- signing
+
+$certificate = $env:FATE_SIGN_CERTIFICATE
+$signtool = $null
+
+if ($certificate) {
+    $signtool = (Get-Command signtool -ErrorAction SilentlyContinue)?.Source
+    if (-not $signtool) {
+        # The Windows SDK does not put it on PATH.
+        $signtool = Get-ChildItem "${env:ProgramFiles(x86)}/Windows Kits/10/bin/10.*/x64/signtool.exe" `
+            -ErrorAction SilentlyContinue |
+            Sort-Object { [version]$_.Directory.Parent.Name } |
+            Select-Object -Last 1 -ExpandProperty FullName
     }
+    # Asked for and not possible is a failure. Handing out an unsigned build would go unnoticed, and
+    # a signed copy of the app refuses to update to one.
+    if (-not $signtool) { throw 'FATE_SIGN_CERTIFICATE is set, but signtool was not found. Install the Windows SDK.' }
 }
 
-# Windows Installer compares only the first three fields of a version, and rejects anything with
-# a pre-release suffix, so the MSI gets a plain numeric form.
-$msiVersion = ($Version -split '-')[0]
+function Set-Signature([string]$file) {
+    if (-not $certificate) { return }
 
-Write-Host "Fate Takes You Home $Version ($Configuration)" -ForegroundColor White
+    $options = @('sign', '/q', '/fd', 'SHA256', '/d', 'Fate Takes You Home')
+    if ($certificate -match '^[0-9a-fA-F]{40}$') {
+        $options += @('/sha1', $certificate)
+    } else {
+        $options += @('/f', $certificate)
+        if ($env:FATE_SIGN_PASSWORD) { $options += @('/p', $env:FATE_SIGN_PASSWORD) }
+    }
+    $server = if ($env:FATE_SIGN_TIMESTAMP) { $env:FATE_SIGN_TIMESTAMP } else { 'http://timestamp.digicert.com' }
+    if ($server -ne 'none') { $options += @('/tr', $server, '/td', 'SHA256') }
+
+    # Shown and not returned: it says a few things even when it is asked to be quiet.
+    & $signtool @options $file | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "Signing $(Split-Path -Leaf $file) failed." }
+    Write-Host "    Signed $(Split-Path -Leaf $file)"
+}
 
 # ---------------------------------------------------------------- clean
 
-Write-Step 'Cleaning previous artifacts'
+Write-Step 'Cleaning previous results'
 
-if (Test-Path $artifacts) {
-    Remove-Item $artifacts -Recurse -Force
+# Only what this script makes, since -OutDir may be a folder with other things in it.
+foreach ($folder in @($appDir, $portableDir, $workDir)) {
+    if (Test-Path $folder) { Remove-Item $folder -Recurse -Force }
 }
-
-New-Item -ItemType Directory -Path $artifacts -Force | Out-Null
-
-# ---------------------------------------------------------------- icon
-
-Write-Step 'Regenerating the brand mark'
-
-# Run before the build: the application icon is a compile input.
-dotnet run --project (Join-Path $repoRoot 'build/FateIconGen/FateIconGen.csproj') `
-    --configuration $Configuration --verbosity quiet -- $repoRoot
-
-if ($LASTEXITCODE -ne 0) { throw 'Icon generation failed.' }
+New-Item -ItemType Directory -Path $appDir -Force | Out-Null
+Get-ChildItem $OutDir -File -Filter 'FateTakesYouHome-*' | Remove-Item -Force
 
 # ---------------------------------------------------------------- test
 
-Write-Step 'Running tests'
+if (-not $SkipTests) {
+    Write-Step 'Running tests'
+    cargo test --workspace --locked --quiet --manifest-path $manifest
+    if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Not packaging a build that does not pass.' }
+}
 
-dotnet test (Join-Path $repoRoot 'tests/FateTakesYouHome.Tests/FateTakesYouHome.Tests.csproj') `
-    --configuration $Configuration --nologo --verbosity quiet
+# ---------------------------------------------------------------- build
 
-if ($LASTEXITCODE -ne 0) { throw 'Tests failed. Not packaging a build that does not pass.' }
+Write-Step 'Building the program'
 
-# ---------------------------------------------------------------- publish
+cargo build --release --locked -p fate-app --manifest-path $manifest
+if ($LASTEXITCODE -ne 0) { throw 'The build failed.' }
 
-Write-Step 'Publishing self-contained win-x64'
+$metadata = cargo metadata --no-deps --locked --format-version 1 --manifest-path $manifest | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'cargo metadata failed.' }
 
-dotnet publish $appProject `
-    --configuration $Configuration `
-    --runtime win-x64 `
-    --self-contained true `
-    --output $publishDir `
-    --nologo `
-    --verbosity quiet `
-    -p:Version=$Version `
-    -p:PublishReadyToRun=true
+$program = Join-Path $appDir $programName
+Copy-Item (Join-Path $metadata.target_directory 'release/FateTakesYouHome.exe') $program
+Copy-Item (Join-Path $repoRoot 'LICENSE') (Join-Path $appDir 'LICENSE.txt')
 
-if ($LASTEXITCODE -ne 0) { throw 'Publish failed.' }
+Write-Step 'Collecting licences'
+& (Join-Path $PSScriptRoot 'third-party-notices.ps1') -OutFile (Join-Path $appDir 'THIRD-PARTY-NOTICES.txt')
 
-# The PDBs roughly double the payload and are of no use to anyone installing this.
-Get-ChildItem $publishDir -Filter '*.pdb' -Recurse | Remove-Item -Force
+# Before anything is packed, or a signed MSI would carry an unsigned program.
+Set-Signature $program
 
-$publishSize = (Get-ChildItem $publishDir -Recurse -File | Measure-Object -Property Length -Sum).Sum
-Write-Host ("    {0:N0} files, {1:N1} MB" -f `
-    (Get-ChildItem $publishDir -Recurse -File).Count, ($publishSize / 1MB))
+Write-Host ("    {0} ({1:N1} MB)" -f $programName, ((Get-Item $program).Length / 1MB))
 
 # ---------------------------------------------------------------- portable zip
 
 Write-Step 'Packing the portable build'
 
-$portableZip = Join-Path $artifacts "FateTakesYouHome-$Version-portable-win-x64.zip"
+Copy-Item $appDir $portableDir -Recurse
+Set-Content -Path (Join-Path $portableDir 'README.txt') -Encoding UTF8 -Value @"
+Fate Takes You Home $version, portable build
 
-# A note so somebody unzipping it knows what they have and how it differs from the installer.
-$readme = @"
-Fate Takes You Home $Version (portable build)
-=============================================
+Run $programName. Nothing is installed and nothing is written to Program Files.
 
-Run FateTakesYouHome.exe. Nothing is installed and nothing is written to Program Files.
-
-Settings, themes and logs still live in your user profile, exactly as they do for an installed
-copy, so the two share their configuration:
+Settings, themes and logs live in your user profile, and an installed copy shares them:
 
     %APPDATA%\VagueDustin Enterprises\Fate Takes You Home
-    %LOCALAPPDATA%\VagueDustin Enterprises\Fate Takes You Home\Logs
+    %LOCALAPPDATA%\VagueDustin Enterprises\Fate Takes You Home
 
-Start with Windows works from here too: the app registers whatever path it is running from. If
-you later move this folder, open Settings once and the registration is repaired.
+Start with Windows works from here too, with whatever path it is running from.
+
+Updating from the About page runs the installer. After that there is an installed copy, and this
+folder can be deleted.
 
 Command line:
-    FateTakesYouHome.exe            open the full window
-    FateTakesYouHome.exe --panel    open the tray panel
-    FateTakesYouHome.exe --tray     start into the tray with no window
+    $programName            open the full window
+    $programName --panel    open the tray panel
+    $programName --tray     start into the tray with no window
 
-Licence: GNU Affero General Public License v3 or later. See LICENSE.txt.
+Licence: GNU Affero General Public License v3 or later. See LICENSE.txt, and
+         THIRD-PARTY-NOTICES.txt for the work of others inside it.
 Source:  https://github.com/VagueDustin/fate-takes-you-home
 "@
 
-Set-Content -Path (Join-Path $publishDir 'README.txt') -Value $readme -Encoding UTF8
-Copy-Item (Join-Path $repoRoot 'LICENSE') (Join-Path $publishDir 'LICENSE.txt') -Force
-
-Compress-Archive -Path (Join-Path $publishDir '*') -DestinationPath $portableZip -CompressionLevel Optimal
-
-Write-Host ("    {0} ({1:N1} MB)" -f `
-    (Split-Path -Leaf $portableZip), ((Get-Item $portableZip).Length / 1MB))
+$results = @()
+$zip = Join-Path $OutDir "FateTakesYouHome-$version-portable-win-x64.zip"
+Compress-Archive -Path (Join-Path $portableDir '*') -DestinationPath $zip -CompressionLevel Optimal
+$results += $zip
 
 # ---------------------------------------------------------------- installer
 
-if ($SkipInstaller) {
-    Write-Step 'Skipping the installer'
-    Write-Host "Artifacts in $artifacts"
-    return
-}
+function New-Installer {
+    if ($SkipInstaller) {
+        Write-Step 'Skipping the installer'
+        return
+    }
 
-Write-Step 'Building the installer'
+    Write-Step 'Building the installer'
 
-$wix = Get-Command wix -ErrorAction SilentlyContinue
+    if (-not (Get-Command wix -ErrorAction SilentlyContinue)) {
+        Write-Warning 'The WiX toolset is not on PATH, so there is no MSI. Install it with:'
+        Write-Warning 'dotnet tool install --global wix --version 5.0.2'
+        return
+    }
 
-if (-not $wix) {
-    Write-Warning 'The WiX toolset is not on PATH. Install it with: dotnet tool install --global wix'
-    Write-Warning 'Skipping the MSI. The portable build is still in artifacts/.'
-    return
-}
-
-# "-ext WixToolset.UI.wixext" below resolves to whichever version was added globally, and an
-# extension from a different major fails with "WIX6101: Could not find expected package root
-# folder wixext<n>", a message that names neither the extension that is wrong nor the fix. Say it
-# here instead, while there is still context. A mismatch is only warned about: the build may still
-# be attempted, and a guard that blocks a working setup would be worse than the confusing error.
-$wixVersion = (& wix --version 2>$null | Select-Object -First 1)
-
-# "wix --version" reports "5.0.2+aa65968c1e"; the build metadata is not part of a package version,
-# so the pin we suggest has to be the three-part number on its own.
-if ($wixVersion -match '^\d+\.\d+\.\d+') {
-    $wixPin = $Matches[0]
-    $wixMajor = $wixPin.Split('.')[0]
-
-    foreach ($line in (& wix extension list -g 2>$null)) {
-        # Unparseable output is not a mismatch. If the listing format ever changes, this quietly
-        # checks nothing rather than crying wolf on every build.
-        if ($line -match '(WixToolset\.\S+\.wixext)\s+v?(\d+)\.' -and $Matches[2] -ne $wixMajor) {
-            Write-Warning "$($Matches[1]) is $($Matches[2]).x, but the toolset is WiX $wixMajor.x."
+    # An extension from another major version fails with WIX6101, which names neither the extension
+    # nor the cure.
+    $wixPin = ((& wix --version) -split '\+')[0]
+    foreach ($line in (& wix extension list -g)) {
+        if ($line -match '(WixToolset\.\S+\.wixext)\s+v?(\d+)\.' -and $Matches[2] -ne $wixPin.Split('.')[0]) {
+            Write-Warning "$($Matches[1]) is $($Matches[2]).x, but the toolset is $wixPin."
             Write-Warning "Reinstall it pinned: wix extension add -g $($Matches[1])/$wixPin"
         }
     }
-}
 
-# WiX wants RTF for the licence page, and the AGPL is plain text. Wrapping it keeps a single
-# source of truth rather than a second copy that drifts.
-$licenseRtf = Join-Path $artifacts 'LICENSE.rtf'
-$licenseText = Get-Content (Join-Path $repoRoot 'LICENSE') -Raw
+    New-Item -ItemType Directory -Path $workDir -Force | Out-Null
 
-$escaped = $licenseText -replace '\\', '\\\\' -replace '\{', '\{' -replace '\}', '\}'
-$escaped = $escaped -replace "`r`n", '\par ' -replace "`n", '\par '
-
-Set-Content -Path $licenseRtf -Encoding ASCII -Value @"
+    # The licence page wants RTF. Wrapping the plain text keeps one copy of it.
+    $rtf = Join-Path $workDir 'LICENSE.rtf'
+    $escaped = (Get-Content (Join-Path $repoRoot 'LICENSE') -Raw).
+    Replace('\', '\\').Replace('{', '\{').Replace('}', '\}') -replace '\r?\n', "\par`r`n"
+    Set-Content -Path $rtf -Encoding ASCII -Value @"
 {\rtf1\ansi\deff0{\fonttbl{\f0\fnil\fcharset0 Consolas;}}
 \fs16 $escaped
 }
 "@
 
-$msi = Join-Path $artifacts "FateTakesYouHome-$Version-win-x64.msi"
+    $artDir = Join-Path $workDir 'art'
+    & (Join-Path $PSScriptRoot 'make-installer-art.ps1') -OutDir $artDir | Out-Null
 
-# The banner and dialog art, drawn fresh in the house style.
-$artDir = Join-Path $artifacts 'installer-art'
-& (Join-Path $PSScriptRoot 'make-installer-art.ps1') -OutDir $artDir
+    $msi = Join-Path $OutDir "FateTakesYouHome-$version-win-x64.msi"
+    & wix build `
+        (Join-Path $repoRoot 'installer/wix/Package.wxs') `
+        -define "ProductVersion=$msiVersion" `
+        -define "AppDir=$appDir" `
+        -define "IconFile=$(Join-Path $repoRoot 'src/FateTakesYouHome/Assets/Icons/app.ico')" `
+        -define "LicenseRtf=$rtf" `
+        -define "ArtDir=$artDir" `
+        -ext WixToolset.UI.wixext `
+        -ext WixToolset.Util.wixext `
+        -arch x64 `
+        -pdbtype none `
+        -intermediatefolder (Join-Path $workDir 'obj') `
+        -out $msi | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'The installer build failed.' }
 
-& wix build `
-    (Join-Path $repoRoot 'installer/wix/Package.wxs') `
-    -define "ProductVersion=$msiVersion" `
-    -define "PublishDir=$publishDir" `
-    -define "LicenseRtf=$licenseRtf" `
-    -define "ArtDir=$artDir" `
-    -ext WixToolset.UI.wixext `
-    -ext WixToolset.Util.wixext `
-    -arch x64 `
-    -out $msi
-
-if ($LASTEXITCODE -ne 0) { throw 'The installer build failed.' }
-
-Write-Host ("    {0} ({1:N1} MB)" -f (Split-Path -Leaf $msi), ((Get-Item $msi).Length / 1MB))
-
-Write-Step 'Done'
-Write-Host "Artifacts in $artifacts" -ForegroundColor Green
-Get-ChildItem $artifacts -File | ForEach-Object {
-    Write-Host ("  {0,-52} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB))
+    Set-Signature $msi
+    $msi
 }
 
-Write-Host ''
-Write-Host 'The MSI is unsigned, so SmartScreen will warn on first run.' -ForegroundColor Yellow
-Write-Host 'Sign it with signtool before distributing it to anyone else.' -ForegroundColor Yellow
+$msi = New-Installer
+if ($msi) { $results += $msi }
+
+# ---------------------------------------------------------------- sums
+
+Write-Step 'Adding up'
+
+# After signing, which changes the files. The form sha256sum and most other tools read.
+$sums = Join-Path $OutDir "FateTakesYouHome-$version-SHA256SUMS.txt"
+$lines = $results | ForEach-Object {
+    '{0}  {1}' -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path -Leaf $_)
+}
+[System.IO.File]::WriteAllText($sums, ($lines -join "`n") + "`n")
+
+Write-Step 'Done'
+Write-Host "In $OutDir" -ForegroundColor Green
+Get-ChildItem $OutDir -File | ForEach-Object {
+    Write-Host ("  {0,-56} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB))
+}
+if (-not $certificate) {
+    Write-Host ''
+    Write-Host 'These are unsigned, so SmartScreen will warn on first run. "Signing" in docs/BUILDING.md' -ForegroundColor Yellow
+    Write-Host 'says how to sign them.' -ForegroundColor Yellow
+}

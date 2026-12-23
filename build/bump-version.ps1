@@ -1,10 +1,10 @@
 <#
 .SYNOPSIS
-    Moves the version on for a release: Directory.Build.props and the changelog, together.
+    Moves the version on for a release: Cargo.toml and the changelog, together.
 
 .DESCRIPTION
-    A release is a commit on main that changes VersionPrefix; see release.ps1. This makes that
-    change the same way every time. The new version goes into Directory.Build.props. The
+    A release is a commit on main that changes the version in Cargo.toml; see release.ps1. This makes that
+    change the same way every time. The new version goes into Cargo.toml. The
     changelog's Unreleased section becomes the new version's, dated, with an empty Unreleased
     above it for whatever comes next, and the comparison links at the foot of the changelog move
     on to match.
@@ -39,7 +39,7 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
-$propsPath = Join-Path $repoRoot 'Directory.Build.props'
+$manifestPath = Join-Path $repoRoot 'Cargo.toml'
 $changelogPath = Join-Path $repoRoot 'CHANGELOG.md'
 
 if ([bool]$Part -eq [bool]$Version) {
@@ -48,16 +48,18 @@ if ([bool]$Part -eq [bool]$Version) {
 
 # ---------------------------------------------------------------- the numbers
 
-$props = [IO.File]::ReadAllText($propsPath)
+$manifest = [IO.File]::ReadAllText($manifestPath)
 
-if ($props -notmatch '<VersionPrefix>(\d+)\.(\d+)\.(\d+)</VersionPrefix>') {
-    throw 'VersionPrefix in Directory.Build.props is not a plain major.minor.patch.'
+$inManifest = '(?ms)(^\[workspace\.package\].*?^version\s*=\s*")(\d+)\.(\d+)\.(\d+)"'
+
+if ($manifest -notmatch $inManifest) {
+    throw 'The version under [workspace.package] in Cargo.toml is not a plain major.minor.patch.'
 }
 
-$current = "$($Matches[1]).$($Matches[2]).$($Matches[3])"
-[int]$major = $Matches[1]
-[int]$minor = $Matches[2]
-[int]$patch = $Matches[3]
+$current = "$($Matches[2]).$($Matches[3]).$($Matches[4])"
+[int]$major = $Matches[2]
+[int]$minor = $Matches[3]
+[int]$patch = $Matches[4]
 
 $next = if ($Version) {
     $Version
@@ -75,7 +77,7 @@ if ($next -notmatch '^\d+\.\d+\.\d+$') {
 }
 
 if ([version]$next -le [version]$current) {
-    throw "$next is not newer than $current, the version already in Directory.Build.props."
+    throw "$next is not newer than $current, the version already in Cargo.toml."
 }
 
 # ---------------------------------------------------------------- the changelog
@@ -119,12 +121,16 @@ if ($link -ge 0 -and $lines[$link] -match $unreleasedLink) {
 $utf8 = [Text.UTF8Encoding]::new($false)
 [IO.File]::WriteAllText($changelogPath, ($lines -join $newline), $utf8)
 [IO.File]::WriteAllText(
-    $propsPath,
-    ($props -replace '<VersionPrefix>[^<]+</VersionPrefix>', "<VersionPrefix>$next</VersionPrefix>"),
+    $manifestPath,
+    ($manifest -replace $inManifest, "`${1}$next`""),
     $utf8)
+
+# Cargo.lock names my own crates' version too, and CI builds with --locked.
+cargo update --workspace --offline --quiet --manifest-path $manifestPath
+if ($LASTEXITCODE -ne 0) { throw 'Cargo.lock could not be brought into line. Run: cargo update --workspace' }
 
 Write-Host "Moved on from $current to $next." -ForegroundColor White
 Write-Host ''
 Write-Host "Next: write a sentence under '## [$next] ($Date)' in CHANGELOG.md saying what the release"
-Write-Host "is about, commit both files as ""Fate Takes You Home $next"", and push to main. CI builds,"
+Write-Host "is about, commit all three files as ""Fate Takes You Home $next"", and push to main. CI builds,"
 Write-Host 'tests and publishes it, and installs are offered it within a day.'

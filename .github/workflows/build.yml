@@ -1,8 +1,8 @@
 name: Build
 
-# No tag trigger. A release is a commit on main that moves VersionPrefix on: the release job below
-# tags it and publishes it, so there is no tag to push, and no way for a tag to disagree with the
-# version inside the installer.
+# No tag trigger. A release is a commit on main that moves the version in Cargo.toml on: the release
+# job below tags it and publishes it, so there is no tag to push, and no way for a tag to disagree
+# with the version inside the installer.
 on:
   push:
     branches: [main]
@@ -12,6 +12,12 @@ on:
 
 permissions:
   contents: read
+
+env:
+  # Pinned, because warnings are errors here and every new version of clippy brings new ones. Raise
+  # it on purpose, together with whatever it finds.
+  RUST_VERSION: '1.100.1'
+  CARGO_TERM_COLOR: always
 
 jobs:
   # Works out whether this commit is a release, and fails on a version bump that could not be
@@ -35,47 +41,65 @@ jobs:
         run: ./build/release.ps1 -Plan
         shell: pwsh
 
-  build:
-    # Windows only, and not a matrix: the projects target net10.0-windows and use WPF, so there is
-    # nothing to gain from pretending otherwise.
+  check:
+    # Windows only: the app is made of Win32 parts, and so are its tests.
     runs-on: windows-latest
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '10.0.x'
-
-      - name: Restore
-        run: dotnet restore
-
-      - name: Build
-        run: dotnet build --no-restore --configuration Release
-
-      - name: Test
-        run: dotnet test --no-build --configuration Release --verbosity normal
-
-      # Proves the icon in the repository still matches the geometry that generates it. A change to
-      # FateMark.cs that nobody regenerated would otherwise ship a stale icon.
-      - name: Check the brand mark is up to date
+      # Already on the runner, so this needs no action of anybody else's.
+      - name: Set up Rust
         run: |
-          dotnet run --project build/FateIconGen --configuration Release -- "${{ github.workspace }}"
-          git diff --exit-code -- src/FateTakesYouHome/Assets/Icons
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default $env:RUST_VERSION
         shell: pwsh
 
+      - name: Check the formatting
+        run: cargo fmt --check
+
+      # What is kept is the work done on other people's crates. This repository's own are always
+      # built again, because a fresh checkout is newer than anything in the cache.
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rust-check-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+          restore-keys: rust-check-${{ runner.os }}-${{ env.RUST_VERSION }}-
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --features fate-app/shots --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
   package:
-    needs: build
     runs-on: windows-latest
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up .NET
-        uses: actions/setup-dotnet@v6
+      # Already on the runner, so this needs no action of anybody else's.
+      - name: Set up Rust
+        run: |
+          rustup toolchain install $env:RUST_VERSION --profile minimal --component rustfmt,clippy --no-self-update
+          rustup default $env:RUST_VERSION
+        shell: pwsh
+
+      - uses: actions/cache@v5
         with:
-          dotnet-version: '10.0.x'
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: rust-release-${{ runner.os }}-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', '.cargo/config.toml') }}
+          restore-keys: rust-release-${{ runner.os }}-${{ env.RUST_VERSION }}-
 
       # The extensions must be pinned to the same version as the toolset. Unpinned, "extension add"
       # takes the latest published: WiX 7 extensions against a WiX 5 toolset, which fails with
@@ -89,8 +113,9 @@ jobs:
           wix extension add -g WixToolset.Util.wixext/$env:WIX_VERSION
         shell: pwsh
 
-      - name: Publish and package
-        run: ./build/publish.ps1
+      # The check job runs the tests, beside this one, and a release waits for both.
+      - name: Build and package
+        run: ./build/publish.ps1 -SkipTests
         shell: pwsh
 
       - name: Upload artifacts
@@ -100,14 +125,72 @@ jobs:
           path: |
             artifacts/*.msi
             artifacts/*.zip
+            artifacts/*SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14
 
+  # Every install there is gets the next version through its own updater, and a bad one could leave
+  # somebody with no app at all. So the MSI replaces the last .NET version here first.
+  upgrade:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: fate-takes-you-home
+          path: artifacts
+
+      - name: Update an installed 0.6.1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./build/test-upgrade.ps1 -Msi (Get-Item artifacts/*.msi).FullName
+        shell: pwsh
+
+      - name: Keep the installer's logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: upgrade-logs
+          path: ${{ runner.temp }}/upgrade/*.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # The .NET app this was before 1.0.0. Nothing here ships, and no release waits for it. It is kept
+  # building for as long as it is in the repository, and its icon generator makes the icons in use.
+  dotnet:
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Build
+        run: dotnet build --configuration Release
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release --verbosity normal
+
+      # Proves the icon in the repository still matches the geometry that generates it. A change to
+      # FateMark.cs that nobody regenerated would otherwise ship a stale icon.
+      - name: Check the brand mark is up to date
+        run: |
+          dotnet run --project build/FateIconGen --configuration Release -- "${{ github.workspace }}"
+          git diff --exit-code -- src/FateTakesYouHome/Assets/Icons
+        shell: pwsh
+
   # Publishes the artifacts the package job already built rather than rebuilding them, so what a
   # release carries is byte for byte what CI tested. Runs only on main, and only when the version
-  # job found VersionPrefix unreleased; every other commit on main ships with the next bump.
+  # job found the version unreleased; every other commit on main ships with the next bump.
   release:
-    needs: [version, package]
+    needs: [version, check, package, upgrade]
     if: needs.version.outputs.release == 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
 
