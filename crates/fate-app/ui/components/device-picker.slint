@@ -1,0 +1,126 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Shortcuts } from "../state/shortcuts.slint";
+import { Hands } from "pressable.slint";
+import { Glyph, Icons } from "glyph.slint";
+import { Strong, Caption, Muted } from "type.slint";
+import { Field } from "controls.slint";
+import { ScrollBar } from "scroller.slint";
+
+/// Finds devices and adds them, one after another.
+///
+/// The keyboard stays in the search box throughout. The arrow keys move a mark down the list and
+/// Enter adds what is marked, so adding five lamps never means finding the way back to the box.
+export component DevicePicker {
+    callback done();
+
+    property <length> line: 46px;
+    property <int> shown: min(5, Shortcuts.found.length);
+    preferred-height: layout.preferred-height;
+
+    function mark(index: int) {
+        Hands.on-keys = true;
+        Shortcuts.marked = clamp(index, 0, Shortcuts.found.length - 1);
+        // The bounds are the last and first places at which the marked row shows whole.
+        reach.content-y = clamp(reach.content-y, -Shortcuts.marked * root.line, reach.height - (Shortcuts.marked + 1) * root.line);
+    }
+    function choose(index: int) {
+        if index >= 0 && index < Shortcuts.found.length {
+            Shortcuts.add-target(Shortcuts.found[index].id);
+            search.take-focus();
+        }
+    }
+
+    layout := VerticalLayout {
+        spacing: Space.sm;
+        search := Field {
+            icon: Icons.search;
+            label: "Find a device to add";
+            placeholder: "Find a device by name or room";
+            text <=> Shortcuts.query;
+            init => { self.take-focus(); }
+            edited(text) => {
+                Shortcuts.search(text);
+                reach.content-y = 0px;
+            }
+            accepted => { root.choose(Shortcuts.marked); }
+            cancelled => { root.done(); }
+            key(event) => {
+                if event.text == Key.DownArrow {
+                    root.mark(Shortcuts.marked + 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.mark(Shortcuts.marked - 1);
+                    return accept;
+                }
+                reject
+            }
+        }
+        if Shortcuts.found.length == 0: VerticalLayout {
+            padding: Space.xs;
+            Muted { text: Shortcuts.nothing-found; wrap: word-wrap; }
+        }
+        Rectangle {
+            height: root.shown * root.line;
+            clip: true;
+            accessible-role: list;
+            accessible-label: "Devices found";
+            reach := Flickable {
+                mouse-drag-pan-enabled: false;
+                content-height: Shortcuts.found.length * root.line;
+                for device[index] in Shortcuts.found: Rectangle {
+                    x: 0px;
+                    y: index * root.line;
+                    width: parent.width - Space.md;
+                    height: root.line;
+                    border-radius: Theme.radius-sm;
+                    background: index == Shortcuts.marked ? Theme.accent-subtle : Theme.surface-highest.with-alpha(row.has-hover ? 1 : 0);
+                    border-width: index == Shortcuts.marked && Hands.on-keys ? 2px : 0px;
+                    border-color: Theme.border-emphasis;
+                    accessible-role: list-item;
+                    accessible-label: "Add " + device.name + ", " + device.detail;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == Shortcuts.marked;
+                    accessible-action-default => { root.choose(index); }
+                    HorizontalLayout {
+                        padding-left: Space.md;
+                        padding-right: Space.md;
+                        spacing: Space.md;
+                        VerticalLayout {
+                            alignment: center;
+                            Glyph { size: 18px; commands: device.glyph; }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Strong { text: device.name; overflow: elide; }
+                            Caption { text: device.detail; overflow: elide; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Glyph {
+                                size: 14px;
+                                commands: Icons.plus;
+                                colour: Theme.text-accent.with-alpha(row.has-hover || index == Shortcuts.marked ? 1 : 0);
+                            }
+                        }
+                    }
+                    row := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.choose(index); }
+                    }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                view: reach.height;
+                content: reach.content-height;
+                offset <=> reach.content-y;
+            }
+        }
+    }
+}

@@ -1,0 +1,235 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App, House, Link } from "../state.slint";
+import { Layout } from "../state/layout.slint";
+import { Notices } from "../state/notices.slint";
+import { Icons } from "../components/glyph.slint";
+import { PageHeading, SectionTitle, Muted } from "../components/type.slint";
+import { Button, ButtonKind, Card } from "../components/controls.slint";
+import { Scroller } from "../components/scroller.slint";
+import { RoomGrid, Counts } from "../components/rooms.slint";
+import { WidgetCanvas } from "../components/canvas.slint";
+import { ArrangeBar, WidgetBar, PanelFrame } from "home/arrange.slint";
+import { PickerPage } from "home/picker.slint";
+
+export component HomePage {
+    property <string> headline: App.link == Link.ready ? (Layout.summary ? House.headline : "")
+        : Notices.cut-off ? "" : App.status;
+    property <bool> on-panel: Layout.arranging && Layout.of-panel;
+
+    // The pointer can rest at the edge of the view and still ask for more, so scrolling cannot wait
+    // for it to move. Runs only while something is in hand.
+    Timer {
+        interval: 16ms;
+        running: Layout.held >= 0;
+        triggered => {
+            root.scroll-by(Layout.edge(bed.y + bed.head + scroll.offset, scroll.height));
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        key-pressed(event) => {
+            if !Layout.arranging {
+                return reject;
+            }
+            if event.text == Key.Escape {
+                if Layout.picking {
+                    Layout.cancel-pick();
+                } else if Layout.held >= 0 {
+                    Layout.abandon();
+                } else if Layout.dirty {
+                    // One key should not throw an arrangement away. Enter on the button it lands on does.
+                    if bar.cancelling {
+                        Layout.cancel();
+                    } else {
+                        bar.focus-cancel();
+                    }
+                } else {
+                    Layout.cancel();
+                }
+                return accept;
+            }
+            // A capital when Caps Lock is on. AltGr counts as Ctrl and Alt, and writes letters.
+            if event.modifiers.control && !event.modifiers.shift && !event.modifiers.alt
+                && event.text.to-lowercase() == "z" && !Layout.picking {
+                Layout.undo();
+                // The widget the keyboard was on may be one that has just gone.
+                Layout.refocus();
+                return accept;
+            }
+            reject
+        }
+
+        bar := ArrangeBar {
+            y: 0px;
+            width: 100%;
+            height: Layout.arranging ? self.preferred-height : 0px;
+            visible: Layout.arranging && !Layout.picking;
+            add => { Layout.begin-pick(); }
+        }
+
+        scroll := Scroller {
+            y: bar.height;
+            width: 100%;
+            height: parent.height - bar.height - foot.height;
+            visible: !Layout.picking;
+            inset: Space.xl;
+            gap: Space.xl;
+
+            if !Layout.arranging: HorizontalLayout {
+                spacing: Space.md;
+                PageHeading { horizontal-stretch: 1; title: "Home"; detail: root.headline; }
+                if Layout.summary && Layout.ready: VerticalLayout {
+                    alignment: center;
+                    Button {
+                        icon: Icons.power;
+                        text: "All lights off";
+                        enabled: House.lights-on > 0;
+                        clicked => { House.all-off(); }
+                    }
+                }
+                if Layout.ready: VerticalLayout {
+                    alignment: center;
+                    arrange := Button {
+                        icon: Icons.layout;
+                        text: "Arrange";
+                        init => {
+                            if Layout.returning {
+                                self.take-focus();
+                            }
+                        }
+                        clicked => { Layout.arrange(); }
+                    }
+                }
+            }
+
+            if Layout.arranging: Muted { text: Layout.explainer; wrap: word-wrap; }
+            if Layout.arranging && Layout.summary && !Layout.of-panel: SectionTitle { text: root.headline; }
+
+            // A widget that says the same makes this one unnecessary.
+            if Layout.summary && !Layout.shows-counts && !root.on-panel && House.counts.length > 0: Counts { }
+
+            bed := Rectangle {
+                property <length> head: root.on-panel ? 54px : 0px;
+                visible: Layout.widgets.length > 0 || Layout.arranging;
+                height: canvas.height + (root.on-panel ? self.head + 14px : 0px);
+                if root.on-panel: PanelFrame {
+                    x: (parent.width - self.width) / 2;
+                    width: Theme.flyout-width;
+                    height: parent.height;
+                    head: bed.head;
+                }
+                canvas := WidgetCanvas {
+                    x: (parent.width - self.width) / 2;
+                    y: bed.head;
+                    width: root.on-panel ? Theme.flyout-width - 2 * Space.md : parent.width;
+                    reached(top, height) => {
+                        // Every part of the sum is this frame's: what was arranged a moment ago has
+                        // not been laid out yet, but its cell is known.
+                        root.reveal(bed.y + bed.head + top, height);
+                    }
+                    rename => { foot.take-focus(); }
+                }
+            }
+
+            if Layout.arranging && Layout.widgets.length == 0: Muted {
+                text: Layout.of-panel ? "With nothing on it, the tray panel goes back to your pins."
+                    : "With nothing on it, Home goes back to your pins.";
+                horizontal-alignment: center;
+            }
+
+            if !Layout.ready && !Layout.arranging: Card {
+                title: !App.configured ? "Point me at your Home Assistant" : "Waiting for Home Assistant";
+                detail: !App.configured ? "Add its address and a Long-Lived Access Token, and your lights, scenes and automations appear here and in the tray panel."
+                    : Notices.cut-off ? "Your pins and your rooms appear here once it answers." : App.status;
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        kind: ButtonKind.primary;
+                        text: "Open settings";
+                        clicked => { App.visit(4); }
+                    }
+                }
+            }
+            if Layout.ready && !Layout.arranging && Layout.nothing-chosen: Card {
+                title: "Nothing pinned yet";
+                detail: "Pin the lights, scenes and automations you reach for most. They show here and in the tray panel.";
+                HorizontalLayout {
+                    alignment: start;
+                    Button {
+                        kind: ButtonKind.primary;
+                        text: "Choose what to pin";
+                        clicked => { App.visit(1); }
+                    }
+                }
+            }
+
+            if House.rooms.length > 0 && !Layout.shows-rooms && !Layout.arranging: VerticalLayout {
+                spacing: Space.md;
+                SectionTitle { text: "Rooms"; }
+                RoomGrid { }
+            }
+        }
+
+        foot := WidgetBar {
+            y: parent.height - self.height;
+            width: 100%;
+            height: Layout.arranging && !Layout.picking ? 60px : 0px;
+            visible: Layout.arranging && !Layout.picking;
+            left => { Layout.refocus(); }
+        }
+
+        if Layout.picking: PickerPage { width: 100%; height: 100%; }
+    }
+
+    // Arranging starts with the keyboard on a button of the bar, because the one that began it goes.
+    property <bool> arranging: Layout.arranging;
+    changed arranging => {
+        if self.arranging {
+            scroll.offset = 0px;
+            bar.focus-add();
+        }
+    }
+    property <bool> of-panel: Layout.of-panel;
+    changed of-panel => { scroll.offset = 0px; }
+    // With no widget to go to it goes back there.
+    property <int> summon: Layout.summon;
+    changed summon => {
+        if Layout.selected < 0 {
+            bar.focus-add();
+        }
+    }
+
+    function scroll-by(step: length) {
+        if step != 0px {
+            root.scroll-to(scroll.offset - step);
+        }
+    }
+    function scroll-to(offset: length) {
+        scroll.offset = clamp(offset, min(0px, scroll.height - scroll.needed), 0px);
+        root.has-scrolled();
+    }
+    // The wheel scrolls as well, and what is in hand has to stay with the pointer then too.
+    property <length> was;
+    property <length> offset: scroll.offset;
+    changed offset => { root.has-scrolled(); }
+    function has-scrolled() {
+        if scroll.offset != root.was {
+            Layout.scrolled(root.was - scroll.offset);
+            root.was = scroll.offset;
+        }
+    }
+
+    // Scrolls until a part of the page shows with a little around it.
+    function reveal(top: length, height: length) {
+        if top + scroll.offset < 40px {
+            scroll.offset = min(0px, 40px - top);
+        } else if top + height + scroll.offset > scroll.height - 40px {
+            scroll.offset = min(0px, max(40px - top, scroll.height - 40px - top - height));
+        }
+    }
+}

@@ -1,0 +1,223 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Strong, Caption } from "type.slint";
+import { Field, Slider } from "controls.slint";
+
+/// How vivid across, how bright up. Arrow keys move it a hundredth at a time, and a tenth with
+/// Shift held.
+component Shades {
+    in property <float> hue;
+    in property <float> saturation;
+    in property <float> value;
+    callback picked(float, float);
+    callback released();
+
+    function at(x: length, y: length) {
+        root.picked(clamp(x / root.width, 0, 1), clamp(1 - y / root.height, 0, 1));
+    }
+    // As in a Slider: a key held down is one move, which is over when it is let go of.
+    property <bool> nudged;
+    function nudge(across: float, up: float) {
+        root.nudged = true;
+        root.picked(clamp(root.saturation + across, 0, 1), clamp(root.value + up, 0, 1));
+    }
+    function settle() {
+        if root.nudged {
+            root.nudged = false;
+            root.released();
+        }
+    }
+
+    height: 148px;
+    horizontal-stretch: 1;
+    // The nearest thing there is to a slider with two directions. The other one is in the words.
+    accessible-role: slider;
+    accessible-label: "How vivid and how bright";
+    accessible-description: "Vivid " + round(root.saturation * 100) + "%, bright " + round(root.value * 100) + "%. Left and right for vivid, up and down for bright.";
+    accessible-value: round(root.value * 100);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: 100;
+    accessible-value-step: 1;
+    accessible-action-increment => {
+        root.nudge(0, 0.05);
+        root.settle();
+    }
+    accessible-action-decrement => {
+        root.nudge(0, -0.05);
+        root.settle();
+    }
+    accessible-action-set-value(value) => {
+        root.picked(root.saturation, clamp(value.to-float() / 100, 0, 1));
+        root.released();
+    }
+
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: @linear-gradient(90deg, hsv(root.hue, 0, 1) 0%, hsv(root.hue, 1, 1) 100%);
+    }
+    Rectangle {
+        border-radius: Theme.radius-md;
+        border-width: Theme.stroke;
+        border-color: Theme.border-default;
+        background: @linear-gradient(180deg, hsv(root.hue, 1, 0).with-alpha(0) 0%, hsv(root.hue, 1, 0) 100%);
+    }
+    Rectangle {
+        property <bool> on-light: root.value > 0.6 && root.saturation < 0.6;
+        x: root.saturation * root.width - self.width / 2;
+        y: (1 - root.value) * root.height - self.height / 2;
+        width: 16px;
+        height: 16px;
+        border-radius: 8px;
+        border-width: 2px;
+        // Whatever shows on the shade it is over, which no theme decides.
+        border-color: hsv(0, 0, self.on-light ? 0 : 1);
+        background: hsv(root.hue, root.saturation, root.value);
+        transform-scale: touch.pressed ? 1.25 : 1;
+        animate transform-scale { duration: Theme.press; easing: ease-out; }
+    }
+    if scope.has-focus && !touch.pressed: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: Theme.radius-md + 3px;
+        border-width: 2px;
+        border-color: Theme.border-emphasis;
+    }
+
+    touch := TouchArea {
+        mouse-cursor: crosshair;
+        moved => {
+            if self.pressed {
+                root.at(self.mouse-x, self.mouse-y);
+            }
+        }
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left {
+                if event.kind == PointerEventKind.down {
+                    root.at(self.mouse-x, self.mouse-y);
+                } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {
+                    root.released();
+                }
+            }
+        }
+    }
+    scope := FocusScope {
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == Key.LeftArrow {
+                root.nudge(event.modifiers.shift ? -0.1 : -0.01, 0);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                root.nudge(event.modifiers.shift ? 0.1 : 0.01, 0);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                root.nudge(0, event.modifiers.shift ? 0.1 : 0.01);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                root.nudge(0, event.modifiers.shift ? -0.1 : -0.01);
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            root.settle();
+            reject
+        }
+        focus-lost(reason) => { root.settle(); }
+    }
+}
+
+/// A colour, by eye or by number. Rust keeps the hue, because a trip through grey would lose it.
+export component ColourPicker {
+    in property <string> name;
+    in property <float> hue;
+    in property <float> saturation;
+    in property <float> value;
+    in property <float> alpha;
+    in property <color> colour;
+    in-out property <string> hex <=> code.text;
+    in property <bool> hex-bad;
+    callback picked(float, float, float, float);
+    callback typed(string);
+    callback finished();
+    callback released();
+
+    property <color> solid: hsv(root.hue, root.saturation, root.value);
+
+    VerticalLayout {
+        spacing: Space.md;
+        Shades {
+            hue: root.hue;
+            saturation: root.saturation;
+            value: root.value;
+            picked(saturation, value) => { root.picked(root.hue, saturation, value, root.alpha); }
+            released => { root.released(); }
+        }
+        HorizontalLayout {
+            spacing: Space.lg;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: Space.xs;
+                Slider {
+                    label: root.name + " hue";
+                    minimum: 0;
+                    maximum: 360;
+                    value: root.hue;
+                    value-text: round(root.hue) + " degrees";
+                    thickness: 12px;
+                    fill: Theme.accent.with-alpha(0);
+                    track-fill: @linear-gradient(90deg, hsv(0, 1, 1) 0%, hsv(60, 1, 1) 16.67%, hsv(120, 1, 1) 33.33%, hsv(180, 1, 1) 50%, hsv(240, 1, 1) 66.67%, hsv(300, 1, 1) 83.33%, hsv(360, 1, 1) 100%);
+                    moved(hue) => { root.picked(hue, root.saturation, root.value, root.alpha); }
+                    released => { root.released(); }
+                }
+                Rectangle {
+                    // A dark colour on a dark card has no edge of its own.
+                    Rectangle {
+                        height: 14px;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        border-color: Theme.text-muted.with-alpha(0.4);
+                    }
+                    VerticalLayout {
+                        Slider {
+                            label: root.name + " opacity";
+                            value: root.alpha * 100;
+                            value-text: round(root.alpha * 100) + "%";
+                            thickness: 12px;
+                            fill: Theme.accent.with-alpha(0);
+                            track-fill: @linear-gradient(90deg, root.solid.with-alpha(0.06) 0%, root.solid 100%);
+                            moved(alpha) => { root.picked(root.hue, root.saturation, root.value, alpha / 100); }
+                            released => { root.released(); }
+                        }
+                    }
+                }
+            }
+            code := Field {
+                width: 128px;
+                horizontal-stretch: 0;
+                label: root.name + " as a code";
+                placeholder: "#RRGGBB";
+                invalid: root.hex-bad;
+                edited(text) => { root.typed(text); }
+                accepted(text) => { root.finished(); }
+                changed has-focus => {
+                    if !self.has-focus {
+                        root.finished();
+                    }
+                }
+            }
+        }
+        Caption {
+            text: root.hex-bad ? "That is not a colour yet. Try #D4AF37, rgb(212, 175, 55) or a name such as gold."
+                : "Opacity " + round(root.alpha * 100) + "%. The arrow keys move whatever has the ring.";
+            color: root.hex-bad ? Theme.danger : Theme.text-muted;
+            wrap: word-wrap;
+        }
+    }
+}

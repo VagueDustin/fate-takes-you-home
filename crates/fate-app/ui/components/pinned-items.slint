@@ -1,0 +1,52 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Space } from "../theme.slint";
+import { App } from "../state.slint";
+import { Pins } from "../state/pins.slint";
+import { Muted } from "type.slint";
+import { Button, Card } from "controls.slint";
+import { ArrangeList, PutBack } from "arrange.slint";
+
+/// The pins in their order, on the Settings page.
+///
+/// The panel offers the same list, but not once it has widgets of its own. Here is also the only way
+/// to be rid of a pin whose device has gone, because nothing else has anything to show for it.
+export component PinnedItems inherits Card {
+    title: "Pinned items";
+    detail: "The order your pins have on Home and in the tray panel. One you have arranged yourself keeps an order of its own.";
+
+    property <bool> on-screen: App.page == 4;
+    changed on-screen => { Pins.arrange(self.on-screen); }
+
+    if Pins.rows.length > 0: Rectangle {
+        // Six and a half rows. A longer list scrolls by itself under a row in hand, which the page
+        // around it would not, and half a row says that there are more.
+        height: min(list.needed, 340px);
+        list := ArrangeList {
+            // The rows stand in by as much, and line up with the words above them like this.
+            x: -Space.md;
+            width: parent.width + 2 * Space.md;
+            height: 100%;
+        }
+    }
+    HorizontalLayout {
+        spacing: Space.md;
+        // As high as the button that may come, so that the page does not jump when it does.
+        min-height: Space.control;
+        Muted {
+            horizontal-stretch: 1;
+            text: Pins.removed != "" ? Pins.removed + " is unpinned."
+                : Pins.rows.length == 0 ? "Nothing is pinned yet."
+                : "Drag a pin to move it. With the keyboard, hold Alt and press an arrow key, or press Delete to unpin.";
+            wrap: word-wrap;
+            vertical-alignment: center;
+            accessible-live-region: polite;
+        }
+        if Pins.removed != "": PutBack { }
+        if Pins.removed == "" && Pins.rows.length == 0: Button {
+            text: "Choose what to pin";
+            clicked => { App.visit(1); }
+        }
+    }
+}

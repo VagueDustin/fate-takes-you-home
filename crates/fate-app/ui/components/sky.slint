@@ -1,0 +1,82 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme } from "../theme.slint";
+
+export struct Star { x: float, y: float, size: length, accent: bool, phase: int }
+
+/// The night sky behind everything: a few stars that twinkle over a painted field, and now and
+/// then one that falls.
+///
+/// The field and the theme's depth wash are one image, made in Rust once per theme, so a still sky
+/// costs nothing. The twinkle steps ten times a second rather than running with the display,
+/// because it is on screen for as long as the window is. `awake` stops all of it when nobody is looking.
+export component Sky inherits Rectangle {
+    in property <bool> awake: true;
+    in property <float> strength: 1;
+    in property <[Star]> stars: [
+        { x: 0.05, y: 0.47, size: 3px, accent: false, phase: 0 },
+        { x: 0.13, y: 0.63, size: 2.5px, accent: true, phase: 14 },
+        { x: 0.09, y: 0.86, size: 3px, accent: false, phase: 31 },
+        { x: 0.31, y: 0.03, size: 2px, accent: false, phase: 8 },
+        { x: 0.47, y: 0.94, size: 2.5px, accent: false, phase: 22 },
+        { x: 0.63, y: 0.02, size: 3px, accent: true, phase: 40 },
+        { x: 0.82, y: 0.97, size: 2px, accent: false, phase: 17 },
+        { x: 0.97, y: 0.38, size: 3px, accent: false, phase: 3 },
+        { x: 0.985, y: 0.74, size: 2.5px, accent: true, phase: 27 },
+    ];
+    private property <int> beat;
+    private property <bool> falling;
+    private property <bool> moving: root.awake && Theme.motion && Theme.sky;
+
+    clip: true;
+
+    Rectangle { background: Theme.surface-base; }
+    Image {
+        width: 100%;
+        height: 100%;
+        source: Theme.sky-image;
+        image-fit: cover;
+        opacity: root.strength;
+    }
+
+    if Theme.sky: Rectangle {
+        for star in root.stars: Rectangle {
+            property <float> wave: 0.5 + 0.5 * sin((root.beat + star.phase) * 360deg / 52);
+            x: star.x * parent.width;
+            y: star.y * parent.height;
+            width: star.size;
+            height: star.size;
+            border-radius: self.width / 2;
+            background: star.accent ? Theme.accent-hover : Theme.text-primary;
+            opacity: (0.12 + 0.7 * self.wave) * root.strength;
+            drop-shadow-blur: 8px;
+            drop-shadow-color: self.background;
+        }
+        // Everything about it hangs on `falling`, which changes twice in forty seconds. Hung on the
+        // beat it would be animating, unseen, for as long as the window is open.
+        Rectangle {
+            property <float> t: root.falling ? 1 : 0;
+            animate t { duration: root.falling ? 900ms : 0ms; easing: ease-in; }
+            visible: root.falling;
+            x: parent.width * (0.92 - 0.34 * self.t);
+            y: parent.height * (0.02 + 0.26 * self.t);
+            width: 90px;
+            height: 1.5px;
+            border-radius: 1px;
+            opacity: 0.8 * (1 - self.t);
+            transform-rotation: -28deg;
+            background: @linear-gradient(90deg, Theme.text-primary 0%, Theme.text-primary.with-alpha(0) 100%);
+        }
+    }
+
+    Timer {
+        interval: 100ms;
+        running: root.moving;
+        triggered => {
+            root.beat += 1;
+            // For a second, once every forty or so.
+            root.falling = mod(root.beat, 420) > 400 && mod(root.beat, 420) <= 410;
+        }
+    }
+}

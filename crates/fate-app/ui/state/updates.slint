@@ -1,0 +1,52 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+export enum UpdateStage { idle, checking, current, offered, downloading, starting, failed }
+
+export enum NoteStyle { heading, text, item, code }
+/// One paragraph, heading or list item of the release notes.
+export struct NoteData {
+    style: NoteStyle,
+    // For a heading, 1 is the largest. For an item, how many lists it is inside.
+    level: int,
+    // What stands in front of an item.
+    marker: string,
+    body: styled-text,
+    // The words alone, for a screen reader and for code.
+    plain: string,
+    // What Enter opens, when there is a link in it.
+    link: string,
+}
+
+/// Whether there is a newer version, and what is in it.
+export global Updates {
+    in property <UpdateStage> stage;
+    // What is going on, and what that means or what to do about it.
+    in property <string> title;
+    in property <string> detail;
+    // From 0 to 1, while downloading.
+    in property <float> progress;
+    // The version on offer. Stays through a download and a failed one.
+    in property <string> offered;
+    in property <[NoteData]> notes;
+    // Whether the page deserves a mark beside its name.
+    in property <bool> marked;
+    // What changed in the version that was just installed, until it is dismissed.
+    in property <bool> updated;
+    in property <string> updated-title;
+    in property <[NoteData]> changes;
+    // The switch on the Settings page.
+    in property <bool> automatic: true;
+
+    out property <bool> busy: root.stage == UpdateStage.checking || root.stage == UpdateStage.downloading
+        || root.stage == UpdateStage.starting;
+
+    callback check();
+    callback install();
+    callback cancel();
+    callback open-page();
+    callback dismiss-changes();
+    // The page is on screen.
+    callback looked();
+    callback set-automatic(bool);
+}

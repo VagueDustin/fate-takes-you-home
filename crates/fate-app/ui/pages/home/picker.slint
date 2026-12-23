@@ -1,0 +1,175 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { ListView } from "std-widgets.slint";
+import { Theme, Space } from "../../theme.slint";
+import { Layout } from "../../state/layout.slint";
+import { Icons, Glyph } from "../../components/glyph.slint";
+import { PageHeading, Strong, Caption, Muted } from "../../components/type.slint";
+import { Button, ButtonKind, Segmented, Field } from "../../components/controls.slint";
+import { ScrollBar } from "../../components/scroller.slint";
+import { Hands } from "../../components/pressable.slint";
+
+/// Chooses a widget to add. The keyboard stays in the search box, and the arrows move through what
+/// was found.
+export component PickerPage {
+    property <int> marked;
+    property <length> line: 54px;
+
+    init => { search.take-focus(); }
+    function mark(index: int) {
+        Hands.on-keys = true;
+        root.marked = clamp(index, 0, max(0, Layout.picks.length - 1));
+        found.content-y = clamp(found.content-y, -root.marked * root.line, min(0px, found.visible-height - (root.marked + 1) * root.line));
+    }
+    function add(index: int) {
+        if index >= 0 && index < Layout.picks.length {
+            Layout.pick(index);
+        }
+    }
+
+    VerticalLayout {
+        padding: Space.xl;
+        padding-bottom: 0px;
+        spacing: Space.lg;
+        HorizontalLayout {
+            spacing: Space.lg;
+            PageHeading {
+                horizontal-stretch: 1;
+                title: "Add a widget";
+                detail: Layout.pick-kind == 0 ? "A device with its controls."
+                    : Layout.pick-kind == 1 ? "One press that does one thing."
+                    : "How a reading has changed over time.";
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { text: "Cancel"; clicked => { Layout.cancel-pick(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: Space.md;
+            search := Field {
+                icon: Icons.search;
+                label: "Search for a widget";
+                placeholder: "Search by name, room or entity id";
+                text <=> Layout.query;
+                edited(text) => {
+                    root.marked = 0;
+                    found.content-y = 0px;
+                    Layout.search(text);
+                }
+                accepted => { root.add(root.marked); }
+                cancelled => { Layout.cancel-pick(); }
+                key(event) => {
+                    // It has closed the picker by now. The page behind would take it for its own,
+                    // and leave the arranging as well.
+                    if event.text == Key.Escape {
+                        return accept;
+                    }
+                    if event.text == Key.UpArrow {
+                        root.mark(root.marked - 1);
+                        return accept;
+                    }
+                    if event.text == Key.DownArrow {
+                        root.mark(root.marked + 1);
+                        return accept;
+                    }
+                    if event.text == Key.PageUp {
+                        root.mark(root.marked - 8);
+                        return accept;
+                    }
+                    if event.text == Key.PageDown {
+                        root.mark(root.marked + 8);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                Segmented {
+                    width: 216px;
+                    label: "Kind of widget";
+                    options: ["Tile", "Button", "Graph"];
+                    current: Layout.pick-kind;
+                    chosen(index) => {
+                        root.marked = 0;
+                        found.content-y = 0px;
+                        Layout.choose-kind(index);
+                    }
+                }
+            }
+        }
+        Rectangle {
+            vertical-stretch: 1;
+            accessible-role: list;
+            accessible-label: "Widgets to add";
+            found := ListView {
+                vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                mouse-drag-pan-enabled: false;
+                for pick[index] in Layout.picks: Rectangle {
+                    height: root.line;
+                    accessible-role: list-item;
+                    accessible-label: pick.name;
+                    accessible-description: pick.detail;
+                    accessible-item-index: index;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: index == root.marked;
+                    accessible-action-default => { root.add(index); }
+                    Rectangle {
+                        x: 0px;
+                        y: 1px;
+                        width: parent.width - Space.lg;
+                        height: parent.height - 2px;
+                        border-radius: Theme.radius-md;
+                        background: index == root.marked ? Theme.accent-subtle : Theme.surface-highest.with-alpha(touch.has-hover ? 0.7 : 0);
+                        border-width: index == root.marked && Hands.on-keys ? 2px : 0px;
+                        border-color: Theme.border-emphasis;
+                        HorizontalLayout {
+                            padding-left: Space.md;
+                            padding-right: Space.md;
+                            spacing: Space.md;
+                            VerticalLayout {
+                                alignment: center;
+                                Glyph { size: 20px; commands: pick.glyph; colour: index == root.marked ? Theme.text-accent : Theme.text-muted; }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                alignment: center;
+                                spacing: 2px;
+                                Strong { text: pick.name; overflow: elide; }
+                                Caption { text: pick.detail; font-size: Theme.size-caption + 1px; overflow: elide; }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Glyph { size: 16px; commands: Icons.plus; colour: Theme.text-accent; opacity: index == root.marked || touch.has-hover ? 1 : 0; }
+                            }
+                        }
+                        touch := TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.add(index); }
+                        }
+                    }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                view: found.visible-height;
+                content: found.content-height;
+                offset <=> found.content-y;
+            }
+            if Layout.picks.length == 0: VerticalLayout {
+                alignment: center;
+                spacing: Space.sm;
+                Strong { text: "Nothing matches"; font-size: Theme.size-subtitle; horizontal-alignment: center; }
+                Muted {
+                    text: Layout.pick-kind == 2 ? "Only sensors that report a number have a graph." : "Try part of a name, or a room.";
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+}

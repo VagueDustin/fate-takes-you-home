@@ -1,0 +1,191 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { TileData } from "components/tile.slint";
+
+export enum Link { idle, busy, ready, trouble, failed }
+
+/// The connection and the way around, shared by every page of a window.
+export global App {
+    in-out property <int> page;
+    in property <Link> link;
+    in property <string> status: "Not connected yet";
+    in property <string> home-name;
+    in property <string> version;
+    in property <bool> demo;
+    in property <bool> configured;
+    in property <bool> awake: true;
+    in property <bool> maximised;
+    callback go(int);
+    // The same from a button on the page being left, which cannot keep the keyboard.
+    callback visit(int);
+    // To the page before this one, and on again.
+    callback back();
+    callback forward();
+    callback drag();
+    callback minimise();
+    callback maximise();
+    callback dismiss();
+    callback open-link(string);
+}
+
+export struct RoomData { id: string, name: string, detail: string, lit: bool, lights: int }
+export struct CountData { label: string, value: string, lit: bool }
+
+export global House {
+    in property <[TileData]> pinned;
+    in property <[RoomData]> rooms;
+    in property <[CountData]> counts;
+    in property <int> lights-on;
+    in property <string> last-action;
+    // Why something was not done, which gets more room in the panel than what was.
+    in property <string> went-wrong;
+    callback heard();
+    in property <string> headline;
+    callback tap(string);
+    callback drag(string, float);
+    callback details(string);
+    callback pin(string);
+    callback room(string);
+    callback all-off();
+}
+
+// A heading, or as many tiles as fit side by side.
+export struct EntityRow { header: bool, title: string, count: string, tiles: [TileData] }
+
+export global Browser {
+    in property <[EntityRow]> rows;
+    in property <string> summary;
+    // Why the list is empty, when it is.
+    in property <string> empty;
+    in property <int> grouping;
+    in property <bool> unavailable: true;
+    in property <bool> diagnostics;
+    in-out property <string> query;
+    in-out property <int> columns: 2;
+    callback columns-changed();
+    callback search(string);
+    callback group-by(int);
+    callback show-unavailable(bool);
+    callback show-diagnostics(bool);
+}
+
+export enum ControlKind { slider, choice, stepper, actions, swatches, fact }
+export struct ActionData { id: string, label: string, enabled: bool, active: bool, careful: bool }
+export struct SwatchData { id: string, label: string, colour: color }
+export struct ControlData {
+    kind: ControlKind,
+    id: string,
+    label: string,
+    text: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+    step: float,
+    warm-to-cool: bool,
+    options: [string],
+    current: int,
+    actions: [ActionData],
+    // Whether a label is too long for three buttons in a row.
+    wide: bool,
+    swatches: [SwatchData],
+}
+
+/// The sheet with everything one device can do.
+export global Details {
+    in property <bool> open;
+    in property <TileData> tile;
+    in property <[ControlData]> controls;
+    // A day of readings as path commands on a 100 by 100 grid, empty when there is nothing to draw.
+    in property <string> graph;
+    in property <string> graph-area;
+    in property <string> graph-range;
+    // The colours of light itself, which no theme decides.
+    in property <color> warm;
+    in property <color> neutral;
+    in property <color> cool;
+    callback close();
+    callback set-value(string, float);
+    callback choose(string, int);
+    callback act(string);
+}
+
+export struct ThemeCard {
+    id: string,
+    name: string,
+    detail: string,
+    base: color,
+    raised: color,
+    overlay: color,
+    accent: color,
+    ink: color,
+    muted: color,
+    border: color,
+    radius: length,
+    problem: string,
+}
+
+export global Appearance {
+    in property <[ThemeCard]> themes;
+    in property <int> current;
+    // Files that need attention, each with the reason.
+    in property <[string]> problems;
+    in property <bool> animations: true;
+    in property <bool> system-reduced;
+    callback choose(int);
+    callback set-animations(bool);
+    callback open-folder();
+    callback reload();
+}
+
+export global Settings {
+    in-out property <string> server;
+    in-out property <string> token;
+    in property <string> token-hint;
+    // The stored token was saved with another address than the one typed, and stays with it.
+    in property <bool> other-address;
+    in-out property <bool> self-signed;
+    in property <string> result;
+    in property <bool> result-ok;
+    in property <bool> testing;
+    in property <bool> autostart;
+    in property <bool> close-to-tray: true;
+    in property <bool> keep-panel-open;
+    in property <int> double-click;
+    in property <int> middle-click;
+    in property <string> folder;
+    callback address-edited();
+    in property <bool> verbose;
+    callback set-verbose(bool);
+    callback test();
+    callback save();
+    callback forget-token();
+    callback set-autostart(bool);
+    callback set-close-to-tray(bool);
+    callback set-keep-panel-open(bool);
+    callback set-double-click(int);
+    callback set-middle-click(int);
+    callback open-folder();
+    callback open-log();
+}
+
+export struct ToastData { text: string, detail: string, failed: bool, serial: int }
+
+export global Toasts {
+    in property <ToastData> current;
+    in property <bool> showing;
+    callback close();
+}
+
+export global Confirm {
+    in property <bool> open;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> action;
+    // A third way out, such as throwing changes away instead of keeping them. Empty for none.
+    in property <string> other;
+    // Whether the action does no harm, and so need not look as though it did.
+    in property <bool> harmless;
+    callback answer(bool);
+    callback answer-other();
+}

@@ -217,6 +217,7 @@
         "staggerEntrances": { "type": "boolean" },
         "gradientDisplayFill": { "type": "boolean" },
         "depthWash": { "type": "boolean" },
+        "starfield": { "type": "boolean" },
         "panelEdge": { "enum": ["hairline", "gradient"] },
         "maxConcurrentAnimations": { "type": "integer", "minimum": 1, "maximum": 32 }
       }

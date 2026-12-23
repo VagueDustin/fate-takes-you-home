@@ -1,0 +1,34 @@
+[package]
+name = "fate-ha"
+description = "Home Assistant WebSocket client and entity store. No UI and no Windows dependency."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+futures-util.workspace = true
+jiff.workspace = true
+# The WebSocket library writes whole frames to the trace log, and one of them carries the access
+# token. This compiles trace logging out, so no logger can be talked into recording it.
+log = { workspace = true, features = ["max_level_debug"] }
+rustls.workspace = true
+rustls-platform-verifier.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+socket2.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+fate-fake-ha.workspace = true
+rcgen.workspace = true
+tokio = { workspace = true, features = ["io-util"] }

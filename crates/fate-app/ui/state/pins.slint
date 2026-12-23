@@ -1,0 +1,49 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+export struct PinRow {
+    id: string,
+    name: string,
+    detail: string,
+    glyph: string,
+    // Where it is drawn. The rows of the model stay where they are, so that one being dragged is
+    // never built again.
+    slot: int,
+}
+
+/// Everything about a pin: its order, its label, the default one, and whether it asks first.
+export global Pins {
+    // The device whose sheet is open.
+    in-out property <string> label;
+    in property <string> server-name;
+    // False for a sensor, which has nothing to run or ask about.
+    in property <bool> runnable;
+    in property <bool> asks;
+    in property <string> asks-hint;
+    in property <bool> is-default;
+    in property <string> default-hint;
+    callback set-label(string);
+    // The label is finished with for now, by Enter or by leaving it.
+    callback settle-label();
+    callback set-asks(bool);
+    callback set-default(bool);
+
+    // The list while it is being put in order: in the panel, or on the Settings page. Each window has
+    // its own.
+    in-out property <bool> arranging;
+    in property <[PinRow]> rows;
+    // The pin that should have the keyboard next, once. It goes by its id: a row that has just been
+    // taken away is still there for a moment, in the same slot as the one that follows it.
+    in-out property <string> wanted;
+    // A row is in somebody's hand, so the list must not change under it.
+    in-out property <bool> holding;
+    // The last pin taken away, while it can still be put back.
+    in property <string> removed;
+    callback arrange(bool);
+    callback move(int, int);
+    // Sends the keyboard to a slot.
+    callback call(int);
+    callback settle();
+    callback remove(int);
+    callback undo();
+}

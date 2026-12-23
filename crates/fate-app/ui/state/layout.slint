@@ -1,0 +1,118 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { TileData } from "../components/tile.slint";
+
+export enum WidgetSort { tile, action, rooms, activity, graph }
+
+/// One widget and the cells it covers.
+export struct WidgetData {
+    sort: WidgetSort,
+    x: int,
+    y: int,
+    w: int,
+    h: int,
+    // The device behind it, if there is one, under the name this widget gives it.
+    tile: TileData,
+    name: string,
+    // The name was given to this widget, and does not follow its device's.
+    renamed: bool,
+    // Its device is not in Home Assistant. Drawn only while arranging, so that it can be removed.
+    missing: bool,
+    // Readings as path commands on a 100 by 100 grid, empty until they arrive.
+    graph: string,
+    graph-area: string,
+    graph-range: string,
+    graph-window: string,
+    graph-hours: int,
+    // The sensor a graph is of, whether or not it is there.
+    device: string,
+}
+
+/// Something the picker offers.
+export struct PickData { id: string, name: string, detail: string, glyph: string }
+
+/// The widgets a window shows, and in the full window what arranging them needs. The panel's window
+/// has a copy of its own, as it has of every global.
+export global Layout {
+    in property <[WidgetData]> widgets;
+    in property <int> columns: 6;
+    in property <int> rows;
+    in property <length> row-height: 84px;
+    in property <length> gap: 12px;
+    // While widgets are on their way to new places. At other times they follow the window at once.
+    in property <bool> settling;
+    // The grid can be drawn, and says these itself, so the page need not say them again.
+    in property <bool> ready;
+    in property <bool> shows-rooms;
+    in property <bool> shows-counts;
+    in property <bool> summary;
+    // There is no layout and there are no pins to make one of.
+    in property <bool> nothing-chosen;
+    callback measured(length);
+
+    // ---- arranging
+    in property <bool> arranging;
+    // The tray panel's widgets are being arranged, and not the page's own.
+    in property <bool> of-panel;
+    in property <bool> dirty;
+    in property <bool> can-undo;
+    in property <string> explainer;
+    // Arranging has just ended, so the keyboard goes back to the button that began it.
+    in property <bool> returning;
+    callback arrange();
+    callback done();
+    callback cancel();
+    callback undo();
+    callback reset();
+    callback choose-surface(int);
+    callback set-summary(bool);
+
+    // ---- the widget being worked on
+    in property <int> selected: -1;
+    // Goes up when the keyboard should move to the selected widget.
+    in property <int> summon;
+    in-out property <string> name;
+    in property <string> own-name;
+    in property <string> kind-name;
+    in property <bool> can-rename;
+    // The place of a graph's length in the choices offered, or -1 when it is not a graph.
+    in property <int> hours: -1;
+    callback select(int);
+    callback commit-name();
+    callback revert-name();
+    callback refocus();
+    callback set-hours(int);
+    callback remove(int);
+    // An arrow key: 0 left, 1 right, 2 up, 3 down. With Shift it changes the size.
+    callback nudge(int, int, bool);
+
+    // ---- dragging
+    // The widget in hand, and where its corner is drawn. -1 when there is none.
+    in property <int> held: -1;
+    in property <bool> resizing;
+    in property <length> held-x;
+    in property <length> held-y;
+    // The last widget to be moved, which stays above the others while it glides home.
+    in property <int> on-top: -1;
+    // A press on a widget, or on its corner, at a place on the grid.
+    callback press(int, bool, length, length);
+    callback move(length, length);
+    callback release();
+    callback abandon();
+    // How far to scroll this tick, for a grid that begins here in a view this high.
+    callback edge(length, length) -> length;
+    // The view has scrolled by this much under the pointer.
+    callback scrolled(length);
+
+    // ---- adding
+    in property <bool> picking;
+    in property <int> pick-kind;
+    in-out property <string> query;
+    in property <[PickData]> picks;
+    callback begin-pick();
+    callback cancel-pick();
+    callback choose-kind(int);
+    callback search(string);
+    callback pick(int);
+}

@@ -1,0 +1,56 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+
+export component BodyText inherits Text {
+    font-family: Theme.font-body;
+    font-size: Theme.size-body;
+    color: Theme.text-primary;
+}
+
+export component Strong inherits BodyText {
+    font-weight: 600;
+}
+
+export component Muted inherits BodyText {
+    color: Theme.text-muted;
+}
+
+export component Caption inherits BodyText {
+    font-size: Theme.size-caption;
+    color: Theme.text-muted;
+}
+
+/// A page's title. The display face is for fixed words only, never for names or numbers.
+export component PageTitle inherits Text {
+    font-family: Theme.font-display;
+    font-size: Theme.size-display;
+    letter-spacing: self.font-size * Theme.tracking-display;
+    color: Theme.gilded-titles
+        ? @linear-gradient(120deg, Theme.accent-hover 0%, Theme.accent 55%, Theme.accent-hover 100%) : Theme.text-primary;
+    accessible-role: text;
+}
+
+/// A short section heading, in the body face so it stays quiet beside a page title.
+export component SectionTitle inherits BodyText {
+    font-size: Theme.size-subtitle;
+    font-weight: 600;
+}
+
+export component Wordmark inherits Text {
+    text: "FATE TAKES YOU HOME";
+    font-family: Theme.font-display;
+    font-size: 13px;
+    letter-spacing: self.font-size * Theme.tracking-wordmark;
+    color: Theme.text-accent;
+}
+
+/// A page's title with its one-line explanation.
+export component PageHeading inherits VerticalLayout {
+    in property <string> title;
+    in property <string> detail;
+    spacing: Space.xs;
+    PageTitle { text: root.title; }
+    if root.detail != "": Muted { text: root.detail; wrap: word-wrap; }
+}

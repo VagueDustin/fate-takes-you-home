@@ -1,0 +1,145 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme } from "../theme.slint";
+
+/// Works out how a glyph looks part of the way through its gesture. Rust answers, because Slint can
+/// turn a whole outline but not one stroke of it.
+export global Gestures {
+    pure callback pose(commands: string, at: float, vigour: float) -> string;
+    pure callback glint(commands: string, at: float, vigour: float) -> string;
+    pose(commands, at, vigour) => { commands }
+    glint(commands, at, vigour) => { "" }
+}
+
+/// A stroked glyph on the shared 24-unit grid. To make it move, give it the `at` and `vigour` of a
+/// `Gesture`.
+export component Glyph {
+    in property <string> commands;
+    in property <float> at: 1;
+    in property <float> vigour: 1;
+    in property <length> size: 20px;
+    in property <brush> colour: Theme.text-muted;
+    property <bool> moving: root.at > 0 && root.at < 1;
+    width: root.size;
+    height: root.size;
+    outline := Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: root.moving ? Gestures.pose(root.commands, root.at, root.vigour) : root.commands;
+        fill: transparent;
+        stroke: root.colour;
+        stroke-width: 1.6px * max(1, root.size / 24px);
+        stroke-line-cap: round;
+        stroke-line-join: round;
+    }
+    // Light runs along the strokes as they move.
+    if root.moving && root.vigour == 1: Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        commands: Gestures.glint(root.commands, root.at, root.vigour);
+        fill: transparent;
+        stroke: Theme.text-primary;
+        stroke-width: outline.stroke-width;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        opacity: min(1, 5 * (1 - root.at));
+    }
+}
+
+/// Plays a glyph's gesture each time `subject` becomes true, and a hint of it when the pointer
+/// arrives.
+export component Gesture {
+    in property <bool> subject;
+    in property <bool> near;
+    // What the glyph belongs to, where that can change. A list hands its tiles from one device to
+    // another, and a tile that is given a lamp already lit has not seen it come on.
+    in property <string> owner;
+    out property <float> at: root.playing ? clamp((animation-tick() - root.began) / root.lasts, 0, 1) : 1;
+    out property <float> vigour: 1;
+    property <bool> playing;
+    property <duration> began;
+    property <string> last-owner;
+    property <duration> lasts: Theme.page * 2.6;
+    // One value for both, so that there is one moment at which either changed.
+    property <string> now: (root.subject ? "on " : "off ") + root.owner;
+    width: 0px;
+    height: 0px;
+    function play(vigour: float) {
+        if Theme.motion && root.lasts > 0ms {
+            root.vigour = vigour;
+            root.began = animation-tick();
+            root.playing = true;
+            rest.restart();
+        }
+    }
+    init => { root.last-owner = root.owner; }
+    changed now => {
+        if root.last-owner != root.owner {
+            root.playing = false;
+        } else if root.subject {
+            root.play(1);
+        }
+        root.last-owner = root.owner;
+    }
+    changed near => {
+        if root.near && !root.playing {
+            root.play(0.4);
+        }
+    }
+    // Reading the clock keeps the window drawing, so it stops being read as soon as it is done.
+    rest := Timer {
+        interval: root.lasts + 20ms;
+        running: root.playing;
+        triggered => { root.playing = false; }
+    }
+}
+
+/// The brand mark: a keystoned arch with a guiding star in its doorway.
+export component Mark {
+    in property <length> size: 22px;
+    width: root.size;
+    height: root.size;
+    Path {
+        width: 100%;
+        height: 100%;
+        viewbox-width: 32;
+        viewbox-height: 32;
+        fill: @linear-gradient(135deg, Theme.accent-hover 0%, Theme.accent 45%, Theme.accent-pressed 70%, Theme.accent-hover 100%);
+        commands: "M5,26.5 L5,17.5 A11,11 0 0 1 27,17.5 L27,26.5 L23,26.5 L23,17.5 A7,7 0 0 0 9,17.5 L9,26.5 Z M16,13.8 Q16.5,18.6 19.8,19.4 Q16.5,20.2 16,24.8 Q15.5,20.2 12.2,19.4 Q15.5,18.6 16,13.8 Z M4.1,26.9 L27.9,26.9 A0.9,0.9 0 0 1 28.8,27.8 L28.8,28.4 A0.9,0.9 0 0 1 27.9,29.3 L4.1,29.3 A0.9,0.9 0 0 1 3.2,28.4 L3.2,27.8 A0.9,0.9 0 0 1 4.1,26.9 Z";
+    }
+}
+
+export global Icons {
+    // Beside the pages' names. Set from Rust, which has to know their strokes to move them.
+    in property <string> home;
+    in property <string> everything;
+    in property <string> layout;
+    in property <string> appearance;
+    in property <string> shortcuts;
+    in property <string> settings;
+    in property <string> help;
+
+    out property <string> expand: "M14,4 L20,4 L20,10 M20,4 L13.2,10.8 M10,20 L4,20 L4,14 M4,20 L10.8,13.2";
+    out property <string> pin: "M9,3.5 L15,3.5 M10,3.5 L10,9.5 L7,13.5 L17,13.5 L14,9.5 L14,3.5 M12,13.5 L12,20.5";
+    out property <string> download: "M12,4 L12,14.5 M7.5,10 L12,14.5 L16.5,10 M5,19.5 L19,19.5";
+    out property <string> refresh: "M19.4,12 A7.4,7.4 0 1 1 16.9,6.5 L19.4,8.8 M19.4,4.4 L19.4,8.8 L15,8.8";
+    out property <string> close: "M6.5,6.5 L17.5,17.5 M17.5,6.5 L6.5,17.5";
+    out property <string> minimise: "M6,12 L18,12";
+    out property <string> maximise: "M6.5,6.5 L17.5,6.5 L17.5,17.5 L6.5,17.5 Z";
+    out property <string> restore: "M5.5,9 L15,9 L15,18.5 L5.5,18.5 Z M9,9 L9,5.5 L18.5,5.5 L18.5,15 L15,15";
+    out property <string> search: "M11,4.6 A6.4,6.4 0 1 1 10.99,4.6 Z M15.6,15.6 L20,20";
+    out property <string> plus: "M12,5 L12,19 M5,12 L19,12";
+    out property <string> minus: "M5,12 L19,12";
+    out property <string> chevron-right: "M9.5,5 L16.5,12 L9.5,19";
+    out property <string> chevron-up: "M5,14.5 L12,7.5 L19,14.5";
+    out property <string> chevron-down: "M5,9.5 L12,16.5 L19,9.5";
+    out property <string> check: "M5,12.5 L10,17.5 L19,6.5";
+    out property <string> warning: "M12,3.6 L21.4,19.8 L2.6,19.8 Z M12,9.4 L12,14 M12,16.6 L12,17.2";
+    out property <string> power: "M12,3.6 L12,11.4 M7.6,6.4 A7.4,7.4 0 1 0 16.4,6.4";
+    out property <string> more: "M5.5,12 L5.51,12 M12,12 L12.01,12 M18.5,12 L18.51,12";
+}

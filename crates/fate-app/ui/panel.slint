@@ -1,0 +1,386 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "theme.slint";
+import { App, House, Link, Confirm } from "state.slint";
+import { Pins } from "state/pins.slint";
+import { Mark, Icons, Glyph } from "components/glyph.slint";
+import { Wordmark, Caption, SectionTitle, Muted } from "components/type.slint";
+import { Button, ButtonKind, IconButton } from "components/controls.slint";
+import { Tile } from "components/tile.slint";
+import { ArrangeList, PutBack } from "components/arrange.slint";
+import { ScrollBar } from "components/scroller.slint";
+import { PanelWidgets } from "components/panel-widgets.slint";
+import { Layout } from "state/layout.slint";
+import { ConfirmDialog } from "components/overlays.slint";
+import { Sky } from "components/sky.slint";
+
+/// A dot and a few words saying how the connection is doing. Never by colour alone.
+export component StatusLine {
+    property <color> hue: App.link == Link.ready ? Theme.success
+        : App.link == Link.busy ? Theme.info
+        : App.link == Link.trouble ? Theme.warning
+        : App.link == Link.failed ? Theme.danger : Theme.text-faint;
+    accessible-role: text;
+    accessible-label: App.link == Link.ready ? "Connected to " + App.home-name : App.status;
+    HorizontalLayout {
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 7px;
+                height: 7px;
+                border-radius: 3.5px;
+                background: root.hue;
+                drop-shadow-blur: 6px;
+                drop-shadow-color: root.hue.with-alpha(0.6);
+                animate background { duration: Theme.page; easing: ease-out; }
+            }
+        }
+        Caption {
+            horizontal-stretch: 1;
+            // The reason would be cut off after a few words, and it stands in full above the pages.
+            text: App.link == Link.ready ? App.home-name
+                : App.link == Link.failed ? "Could not connect" : App.status;
+            overflow: elide;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// The panel that rises out of the tray icon.
+///
+/// The window is larger than the panel by `frame` on every side, which is where the shadow is
+/// drawn. Rust places the panel and works the window out from it.
+export component PanelWindow inherits Window {
+    in property <bool> open;
+    // Which way the taskbar is, as a unit step from the panel towards it.
+    in property <float> from-x: 0;
+    in property <float> from-y: 1;
+    in property <length> frame: 28px;
+    in property <length> max-panel-height: Theme.flyout-max-height;
+    out property <length> panel-width: Theme.flyout-width;
+    out property <length> panel-height: min(root.max-panel-height, head.height + body.height + foot.height);
+    callback dismissed();
+    callback settings();
+    callback expand();
+    callback arrange-widgets();
+    // The content grew or shrank, so the window has to be placed again.
+    callback resized();
+    changed panel-height => { root.resized(); }
+
+    title: "Fate Takes You Home panel";
+    no-frame: true;
+    always-on-top: true;
+    background: transparent;
+    default-font-family: Theme.font-body;
+    default-font-size: Theme.size-body;
+    width: root.panel-width + 2 * root.frame;
+    height: root.panel-height + 2 * root.frame;
+
+    property <float> t: root.open ? 1 : 0;
+    animate t { duration: root.open ? Theme.flyout-open : Theme.flyout-close; easing: linear; }
+    // The spring is for arriving. Leaving on one would bounce the panel back at the user.
+    property <float> risen: root.open ? Theme.spring(root.t) : Theme.ease(root.t);
+
+    // Named so that a screen reader lands somewhere when the panel opens.
+    accessible-role: groupbox;
+    accessible-label: "Fate Takes You Home";
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if event.text == Key.Escape {
+                if Confirm.open {
+                    Confirm.answer(false);
+                } else if Pins.arranging {
+                    Pins.arrange(false);
+                } else {
+                    root.dismissed();
+                }
+                return accept;
+            }
+            if Confirm.open && (event.text == Key.Tab || event.text == Key.Backtab) {
+                confirm.next(event.text == Key.Backtab);
+                return accept;
+            }
+            reject
+        }
+
+        plate := Rectangle {
+            x: root.frame + root.from-x * Theme.flyout-travel * (1 - root.risen);
+            y: root.frame + root.from-y * Theme.flyout-travel * (1 - root.risen);
+            width: root.panel-width;
+            height: root.panel-height;
+            opacity: clamp(root.t * 1.6, 0, 1);
+            transform-origin: { x: self.width * (0.5 + root.from-x / 2), y: self.height * (0.5 + root.from-y / 2) };
+            transform-scale: Theme.flyout-scale-from + (1 - Theme.flyout-scale-from) * root.risen;
+            border-radius: Theme.flyout-radius;
+            background: Theme.surface-base;
+            drop-shadow-blur: Theme.shadow-blur;
+            drop-shadow-offset-y: Theme.shadow-depth;
+            drop-shadow-color: Theme.shadow;
+
+            Rectangle {
+                border-radius: parent.border-radius;
+                clip: true;
+                Sky { awake: root.open && App.awake; strength: 0.7; }
+            }
+
+            head := HorizontalLayout {
+                x: 0px;
+                y: 0px;
+                width: parent.width;
+                height: 62px;
+                padding-left: Space.lg;
+                padding-right: Space.md;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    Mark { size: 26px; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 3px;
+                    Wordmark { font-size: 12px; overflow: elide; }
+                    StatusLine { }
+                }
+                HorizontalLayout {
+                    spacing: Space.xs;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.settings; label: "Settings"; clicked => { root.settings(); } }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton { icon: Icons.expand; label: "Open the full window"; clicked => { root.expand(); } }
+                    }
+                }
+            }
+
+            body := Rectangle {
+                property <bool> arranged: Layout.widgets.length > 0 && !Pins.arranging;
+                property <bool> ready: App.configured && (self.arranged || House.pinned.length > 0 || Pins.arranging);
+                // Never smaller than when arranging began: a panel that shrank would take the list
+                // out from under the hand that is on it.
+                property <length> kept;
+                property <length> wanted: Pins.arranging ? max(self.kept, arrange.needed)
+                    : self.arranged ? Layout.rows * (Layout.row-height + Layout.gap) - Layout.gap + 4px + Space.sm
+                    : self.ready ? tiles.preferred-height : notice.preferred-height;
+                x: 0px;
+                y: head.height;
+                width: parent.width;
+                height: min(self.wanted, root.max-panel-height - head.height - foot.height);
+                clip: true;
+
+                flick := Flickable {
+                    visible: body.ready && !Pins.arranging && !body.arranged;
+                    mouse-drag-pan-enabled: false;
+                    content-width: self.width;
+                    content-height: tiles.preferred-height;
+                    tiles := VerticalLayout {
+                        width: flick.width;
+                        padding-left: Space.md;
+                        padding-right: Space.md;
+                        padding-top: 4px;
+                        padding-bottom: Space.sm;
+                        spacing: Space.sm;
+                        for item[index] in House.pinned: Tile {
+                            data: item;
+                            order: index;
+                            tapped => { House.tap(item.id); }
+                            dragged(value) => { House.drag(item.id, value); }
+                            details => { House.details(item.id); }
+                        }
+                    }
+                }
+                if body.arranged: PanelWidgets { width: 100%; height: 100%; open: root.open; }
+                if !Pins.arranging && !body.arranged: ScrollBar {
+                    x: parent.width - self.width;
+                    height: parent.height;
+                    view: flick.height;
+                    content: flick.content-height;
+                    offset <=> flick.content-y;
+                }
+                arrange := ArrangeList { visible: Pins.arranging; width: 100%; height: 100%; }
+
+                notice := VerticalLayout {
+                    visible: !body.ready;
+                    width: parent.width;
+                    padding: Space.xl;
+                    padding-top: Space.md;
+                    spacing: Space.sm;
+                    SectionTitle {
+                        text: !App.configured ? "Not connected yet"
+                            : App.link == Link.ready ? "Nothing pinned yet"
+                            : App.link == Link.failed ? "Could not connect"
+                            : App.link == Link.trouble ? "Reconnecting" : "Connecting";
+                    }
+                    Muted {
+                        wrap: word-wrap;
+                        text: !App.configured ? "Add your Home Assistant address and access token to get started."
+                            : App.link == Link.ready ? "Pin the lights, scenes and automations you reach for most, and they will appear here."
+                            : App.status;
+                    }
+                    HorizontalLayout {
+                        padding-top: Space.sm;
+                        alignment: start;
+                        Button {
+                            kind: ButtonKind.primary;
+                            text: App.configured && App.link == Link.ready ? "Choose what appears here" : "Open settings";
+                            clicked => {
+                                if App.configured && App.link == Link.ready {
+                                    root.expand();
+                                } else {
+                                    root.settings();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            foot := Rectangle {
+                x: 0px;
+                y: parent.height - self.height;
+                width: parent.width;
+                height: body.ready ? 52px : 0px;
+                visible: body.ready;
+                clip: true;
+                Rectangle {
+                    y: 0px;
+                    x: Space.lg;
+                    width: parent.width - 2 * Space.lg;
+                    height: 1px;
+                    background: @linear-gradient(90deg, Theme.accent.with-alpha(0) 0%, Theme.accent.with-alpha(0.3) 50%, Theme.accent.with-alpha(0) 100%);
+                }
+                HorizontalLayout {
+                    padding-left: Pins.arranging ? Space.lg : Space.md;
+                    padding-right: Space.md;
+                    spacing: Space.md;
+                    if !Pins.arranging: VerticalLayout {
+                        alignment: center;
+                        Button {
+                            kind: ButtonKind.ghost;
+                            icon: Icons.power;
+                            text: "All lights off";
+                            enabled: House.lights-on > 0;
+                            clicked => { House.all-off(); }
+                        }
+                    }
+                    Caption {
+                        horizontal-stretch: 1;
+                        horizontal-alignment: Pins.arranging ? left : right;
+                        vertical-alignment: center;
+                        overflow: elide;
+                        wrap: word-wrap;
+                        // How many lights are on is there to be looked at, not to interrupt anybody.
+                        accessible-live-region: House.last-action != "" ? polite : off;
+                        text: Pins.arranging && Pins.removed != "" ? Pins.removed + " is unpinned."
+                            : Pins.arranging ? "Drag a pin, or hold Alt and press an arrow key."
+                            : House.last-action != "" ? House.last-action
+                            : House.lights-on == 0 ? "No lights on"
+                            : House.lights-on == 1 ? "1 light on" : House.lights-on + " lights on";
+                    }
+                    if Pins.arranging && Pins.removed != "": VerticalLayout {
+                        alignment: center;
+                        PutBack { }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        Button {
+                            kind: Pins.arranging ? ButtonKind.secondary : ButtonKind.ghost;
+                            text: Pins.arranging ? "Done" : "Arrange";
+                            clicked => {
+                                // A panel with widgets of its own is arranged where Home is.
+                                if body.arranged {
+                                    root.arrange-widgets();
+                                    return;
+                                }
+                                body.kept = body.height;
+                                arrange.rewind();
+                                Pins.arrange(!Pins.arranging);
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Over the foot rather than in what little room its buttons leave. A panel that grew for
+            // it would move the tiles out from under a hand about to press one.
+            wrong := Rectangle {
+                property <bool> shown: House.went-wrong != "" && !Pins.arranging && body.ready;
+                property <float> t: self.shown ? 1 : 0;
+                animate t { duration: Theme.page; easing: ease-out; }
+                // Kept, or it would be seen to empty as it goes.
+                property <string> words;
+                property <string> latest: House.went-wrong;
+                changed latest => {
+                    if self.latest != "" {
+                        self.words = self.latest;
+                    }
+                }
+                visible: self.t > 0;
+                opacity: self.t;
+                y: parent.height - self.height;
+                height: clamp(reason.preferred-height, foot.height, root.panel-height - head.height);
+                border-bottom-left-radius: Theme.flyout-radius;
+                border-bottom-right-radius: Theme.flyout-radius;
+                background: Theme.surface-overlay;
+                accessible-role: text;
+                accessible-label: self.words;
+                accessible-live-region: polite;
+                Rectangle { y: 0px; height: 1px; background: Theme.danger.with-alpha(0.6); }
+                TouchArea { clicked => { House.heard(); } }
+                reason := HorizontalLayout {
+                    padding: Space.sm;
+                    padding-left: Space.lg;
+                    padding-right: Space.lg;
+                    spacing: Space.md;
+                    VerticalLayout {
+                        alignment: center;
+                        Glyph { size: 16px; commands: Icons.warning; colour: Theme.danger; }
+                    }
+                    Caption {
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                        overflow: elide;
+                        text: wrong.words;
+                        color: Theme.text-primary;
+                        font-size: Theme.size-caption + 1px;
+                        accessible-role: none;
+                    }
+                }
+            }
+
+            confirm := ConfirmDialog { width: 100%; height: 100%; corner: Theme.flyout-radius; }
+
+            // The gilded edge goes on last, over whatever scrolled under it.
+            Rectangle {
+                border-radius: parent.border-radius;
+                border-width: Theme.stroke;
+                border-color: Theme.accent.with-alpha(0.28);
+                inner-shadow-offset-y: 1px;
+                inner-shadow-blur: 0px;
+                inner-shadow-color: Theme.highlight;
+            }
+        }
+    }
+
+    /// Starts at the first tile, wherever it was left last time.
+    public function rewind() {
+        flick.content-y = 0px;
+        arrange.rewind();
+        Pins.arrange(false);
+    }
+
+    /// Puts the keyboard in whatever is on top.
+    public function take-focus() {
+        if Confirm.open {
+            confirm.take-focus();
+        } else {
+            keys.focus();
+        }
+    }
+}

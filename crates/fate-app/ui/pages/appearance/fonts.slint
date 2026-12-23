@@ -1,0 +1,113 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../../theme.slint";
+import { ThemeTools, FontSlotData } from "../../state/theme-tools.slint";
+import { Icons, Glyph } from "../../components/glyph.slint";
+import { BodyText, Strong, Muted } from "../../components/type.slint";
+import { IconButton } from "../../components/controls.slint";
+import { Pressable } from "../../components/pressable.slint";
+import { FontPicker } from "../../components/font-picker.slint";
+import { ThemeIcons } from "chosen.slint";
+
+/// One typeface in use, which opens into the list to choose another from.
+component FontRow {
+    in property <int> slot;
+    in property <FontSlotData> data;
+    in property <bool> last;
+    in property <string> back-to;
+    property <bool> open: ThemeTools.choosing == root.slot;
+
+    VerticalLayout {
+        head := Rectangle {
+            height: max(60px, words.preferred-height);
+            accessible-role: button;
+            accessible-label: root.data.title + ", " + root.data.family;
+            accessible-description: root.data.detail;
+            accessible-expandable: true;
+            accessible-expanded: root.open;
+            accessible-action-default => { ThemeTools.choose-font(root.open ? -1 : root.slot); }
+            Rectangle {
+                x: -10px;
+                width: parent.width + 20px;
+                border-radius: Theme.radius-md;
+                background: Theme.surface-highest.with-alpha(press.hovered ? 0.5 : 0);
+                animate background { duration: Theme.hover; easing: ease-out; }
+            }
+            press := Pressable { activated => { ThemeTools.choose-font(root.open ? -1 : root.slot); } }
+            words := HorizontalLayout {
+                padding-top: Space.sm;
+                padding-bottom: Space.sm;
+                spacing: Space.md;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    Strong { text: root.data.title; overflow: elide; }
+                    Muted { text: root.data.detail; overflow: elide; }
+                }
+                BodyText {
+                    text: root.data.family;
+                    font-family: root.data.family;
+                    font-size: 16px;
+                    vertical-alignment: center;
+                    color: root.data.own ? Theme.text-accent : Theme.text-primary;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    IconButton {
+                        size: 30px;
+                        icon: ThemeIcons.undo;
+                        label: root.data.title + ": go back to " + root.back-to;
+                        visible: root.data.own;
+                        clicked => { ThemeTools.reset-font(root.slot); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Glyph {
+                        size: 14px;
+                        commands: Icons.chevron-down;
+                        transform-rotation: root.open ? 180deg : 0deg;
+                        animate transform-rotation { duration: Theme.hover; easing: ease-out; }
+                    }
+                }
+            }
+        }
+        if root.open: VerticalLayout {
+            padding-bottom: Space.md;
+            picker := FontPicker {
+                families: ThemeTools.families;
+                current: root.data.family;
+                problem: ThemeTools.font-problem;
+                busy: ThemeTools.reading-fonts;
+                query <=> ThemeTools.font-query;
+                marked <=> ThemeTools.marked;
+                init => { self.take-focus(); }
+                searched(text) => { ThemeTools.search-fonts(text); }
+                chosen(name) => { ThemeTools.use-font(name); }
+                closed => { ThemeTools.choose-font(-1); }
+            }
+        }
+        if !root.last: Rectangle {
+            height: 1px;
+            background: Theme.border-default.with-alpha(0.5);
+        }
+    }
+}
+
+/// The typefaces in use, for the page and for the editor alike.
+export component FontRows {
+    in property <[FontSlotData]> slots;
+    // Added to a row's place to say which one it is.
+    in property <int> first;
+    in property <string> back-to;
+    VerticalLayout {
+        for slot[index] in root.slots: FontRow {
+            slot: root.first + index;
+            data: slot;
+            last: index == root.slots.length - 1;
+            back-to: root.back-to;
+        }
+    }
+}

@@ -1,0 +1,255 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App, Settings } from "../state.slint";
+import { Updates, UpdateStage } from "../state/updates.slint";
+import { Welcome } from "../state/welcome.slint";
+import { Mark, Glyph, Icons } from "../components/glyph.slint";
+import { PageHeading, Strong, Caption, Muted, Wordmark } from "../components/type.slint";
+import { Button, ButtonKind, Card, SettingRow } from "../components/controls.slint";
+import { ProgressBar } from "../components/progress.slint";
+import { Notes } from "../components/notes.slint";
+import { Scroller } from "../components/scroller.slint";
+
+component Keys {
+    in property <string> text;
+    height: 26px;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: Theme.surface-sunken;
+        border-width: Theme.stroke;
+        border-color: Theme.border-default;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        Caption { text: root.text; font-weight: 600; vertical-alignment: center; color: Theme.text-primary; }
+    }
+}
+
+/// Something that goes wrong, or is wondered about, and what to do.
+component Answer {
+    in property <string> about;
+    in property <string> text;
+    in property <bool> last;
+    VerticalLayout {
+        spacing: 2px;
+        padding-bottom: root.last ? 0px : Space.md;
+        Strong { text: root.about; wrap: word-wrap; }
+        Muted { text: root.text; wrap: word-wrap; }
+    }
+    if !root.last: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border-default.with-alpha(0.5);
+    }
+}
+
+component UpdateCard inherits Card {
+    title: "Updates";
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Glyph {
+                size: 18px;
+                commands: Updates.stage == UpdateStage.failed ? Icons.warning
+                    : Updates.stage == UpdateStage.current ? Icons.check
+                    : Updates.offered != "" && Updates.stage != UpdateStage.checking ? Icons.download : Icons.refresh;
+                colour: Updates.stage == UpdateStage.failed ? Theme.danger
+                    : Updates.stage == UpdateStage.current ? Theme.success
+                    : Updates.offered != "" && Updates.stage != UpdateStage.checking ? Theme.info : Theme.text-muted;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Strong { text: Updates.title; wrap: word-wrap; accessible-live-region: polite; }
+            if Updates.detail != "": Muted { text: Updates.detail; wrap: word-wrap; }
+        }
+    }
+    if Updates.stage == UpdateStage.downloading: ProgressBar { value: Updates.progress; label: Updates.title; }
+
+    // The first two buttons change what they say and never go away, so the keyboard stays where it
+    // is from one stage to the next.
+    HorizontalLayout {
+        alignment: start;
+        spacing: Space.sm;
+        Button {
+            kind: Updates.offered != "" && !Updates.busy ? ButtonKind.primary : ButtonKind.secondary;
+            text: Updates.stage == UpdateStage.checking ? "Checking"
+                : Updates.stage == UpdateStage.downloading ? "Downloading"
+                : Updates.stage == UpdateStage.starting ? "Starting"
+                : Updates.offered != "" ? "Update and restart" : "Check now";
+            clicked => {
+                if Updates.busy {
+                    return;
+                }
+                if Updates.offered != "" {
+                    Updates.install();
+                } else {
+                    Updates.check();
+                }
+            }
+        }
+        Button {
+            text: Updates.stage == UpdateStage.downloading ? "Cancel"
+                : Updates.offered != "" ? "Release page" : "All releases";
+            clicked => {
+                if Updates.stage == UpdateStage.downloading {
+                    Updates.cancel();
+                } else {
+                    Updates.open-page();
+                }
+            }
+        }
+        // Only looks out of use while something is going on, because taking its focus away would
+        // leave the keyboard nowhere.
+        if Updates.offered != "": Button {
+            kind: ButtonKind.ghost;
+            text: "Check again";
+            opacity: Updates.busy ? 0.45 : 1;
+            clicked => {
+                if !Updates.busy {
+                    Updates.check();
+                }
+            }
+        }
+    }
+
+    if Updates.offered != "" && Updates.notes.length > 0: VerticalLayout {
+        spacing: Space.md;
+        Rectangle { height: 1px; background: Theme.border-default.with-alpha(0.5); }
+        Strong { text: "What is new in " + Updates.offered; }
+        Notes { notes: Updates.notes; open(link) => { App.open-link(link); } }
+    }
+}
+
+export component AboutPage {
+    property <bool> on-screen: App.page == 5;
+    changed on-screen => {
+        if self.on-screen {
+            Updates.looked();
+        }
+    }
+    Scroller {
+        width: 100%;
+        height: 100%;
+        inset: Space.xl;
+        gap: Space.lg;
+        PageHeading { title: "About"; }
+        Card {
+            HorizontalLayout {
+                spacing: Space.lg;
+                VerticalLayout { alignment: center; Mark { size: 56px; } }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 6px;
+                    Wordmark { font-size: 17px; }
+                    Muted { text: "Your lights, scenes and automations, beside the clock, so the house is ready before you are."; wrap: word-wrap; }
+                    Caption { text: "Version " + App.version; }
+                }
+            }
+            // Wraps in a narrow window, so there is always room for another.
+            FlexboxLayout {
+                spacing: Space.sm;
+                Button { text: "Source code"; clicked => { App.open-link("https://github.com/VagueDustin/fate-takes-you-home"); } }
+                Button { text: "Report a problem"; clicked => { App.open-link("https://github.com/VagueDustin/fate-takes-you-home/issues"); } }
+            }
+        }
+        if Updates.updated: Card {
+            title: Updates.updated-title;
+            detail: Updates.changes.length == 0 ? "What changed is on its release page." : "";
+            Notes { notes: Updates.changes; open(link) => { App.open-link(link); } }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Got it"; clicked => { Updates.dismiss-changes(); } }
+            }
+        }
+        UpdateCard { }
+        Card {
+            title: "Getting started";
+            gap: Space.xs;
+            SettingRow {
+                title: "The tour";
+                detail: "A short walk round this window.";
+                Button { text: "Show me around"; clicked => { Welcome.tour(); } }
+            }
+            SettingRow {
+                last: true;
+                title: "The guided setup";
+                detail: "The address, the token and the first pins, one step at a time. Nothing you have is lost.";
+                Button { text: "Go through it again"; clicked => { Welcome.begin(); } }
+            }
+        }
+        Card {
+            title: "When something is wrong";
+            gap: Space.md;
+            Answer {
+                about: "The tray icon is not there";
+                text: "Windows hides new tray icons. Press the arrow beside the clock to find it. To keep it in sight, open Windows Settings, Personalisation, Taskbar, Other system tray icons, and switch Fate Takes You Home on.";
+            }
+            Answer {
+                about: "It says the token was rejected";
+                text: "A token belongs to the Home Assistant user who made it, and stops working when that user or the token is deleted. Make a new one under your profile, Security, Long-Lived Access Tokens, and paste it on the Settings page.";
+            }
+            Answer {
+                about: "It cannot reach my server";
+                text: "Try the address in a browser on this computer first. The port is 8123 unless you changed it, and https is only right if you have set TLS up. For a certificate you issued yourself, switch on Accept self-signed certificates in Settings.";
+            }
+            Answer {
+                about: "The connection keeps dropping";
+                text: "The app comes back by itself, waiting a little longer after each try. If it happens often, a reverse proxy may be closing connections that look idle. Raise its read timeout above 60 seconds. The log says why each one ended, and Verbose logging in Settings makes it say more.";
+            }
+            Answer {
+                about: "A device is missing";
+                text: "Anything disabled or hidden in Home Assistant is left out. On the Everything page, Show diagnostics brings in the settings and readings that devices have about themselves, and Show unavailable the ones that are not answering.";
+            }
+            Answer {
+                about: "Where my settings and themes are";
+                text: "In " + Settings.folder + ". The Settings page opens it, and the log. The access token is encrypted, and only your Windows account can read it.";
+            }
+            Answer {
+                about: "How to make a theme";
+                text: "Duplicate one on the Appearance page and edit it there, or put a .json file in the themes folder. A theme only has to say what it changes, and the app follows as you save.";
+            }
+            Answer {
+                last: true;
+                about: "How to stop the animations";
+                text: "Switch Animations off on the Appearance page. If Windows is set to show fewer animations, they are off here too.";
+            }
+        }
+        Card {
+            title: "Keyboard";
+            gap: Space.xs;
+            SettingRow { title: "Find a device"; Keys { text: "Ctrl + K"; } }
+            SettingRow { title: "Go to a page"; Keys { text: "Ctrl + 1 to 6"; } }
+            SettingRow { title: "Go back, or forward again"; Keys { text: "Alt + Left or Right"; } }
+            SettingRow { title: "Use a tile"; detail: "Tab to it first. The arrow keys move its slider."; Keys { text: "Space or Enter"; } }
+            SettingRow { title: "Open a tile's details"; detail: "The same as a right click on it."; Keys { text: "Menu, or Shift + F10"; } }
+            SettingRow { title: "Close a sheet or the tray panel"; last: true; Keys { text: "Esc"; } }
+        }
+        Card {
+            title: "Privacy";
+            gap: Space.sm;
+            Muted { wrap: word-wrap; text: "The app talks to the Home Assistant address you give it. Once a day it also asks GitHub whether there is a newer version, saying only its own name and version, and you can turn that off in Settings. No telemetry and no account. The access token is encrypted for your Windows account and never written to the log."; }
+        }
+        Card {
+            title: "Licence";
+            gap: Space.md;
+            Muted { wrap: word-wrap; text: "Fate Takes You Home is free software. You may use, change and share it under the GNU Affero General Public License, version 3 or later."; }
+            HorizontalLayout {
+                alignment: start;
+                Button { text: "Read the licence"; clicked => { App.open-link("https://github.com/VagueDustin/fate-takes-you-home/blob/main/LICENSE"); } }
+            }
+        }
+        Caption {
+            text: "Provided by VagueDustin Enterprises™ · © 2026 Fate Takes You Home. All rights reserved.";
+            color: Theme.text-faint;
+            wrap: word-wrap;
+        }
+    }
+}

@@ -1,0 +1,489 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App, House, Link, Settings } from "../state.slint";
+import { Welcome, FoundData, FirstPinData } from "../state/welcome.slint";
+import { Icons, Glyph, Mark } from "../components/glyph.slint";
+import { Pressable } from "../components/pressable.slint";
+import { PageTitle, SectionTitle, Strong, Caption, Muted, BodyText, Wordmark } from "../components/type.slint";
+import { Button, ButtonKind, Card, Field, SettingRow, Switch } from "../components/controls.slint";
+import { Scroller } from "../components/scroller.slint";
+import { Sky } from "../components/sky.slint";
+
+/// What came of something, with a glyph so that it is never said by colour alone.
+component Outcome {
+    in property <string> text;
+    in property <string> advice;
+    in property <bool> good;
+    HorizontalLayout {
+        spacing: Space.sm;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Glyph {
+                size: 16px;
+                commands: root.good ? Icons.check : Icons.warning;
+                colour: root.good ? Theme.success : Theme.danger;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            BodyText { text: root.text; wrap: word-wrap; accessible-live-region: polite; }
+            if root.advice != "": Muted { text: root.advice; wrap: word-wrap; }
+        }
+    }
+}
+
+/// One thing to do, numbered.
+component Numbered {
+    in property <int> number;
+    in property <string> text;
+    HorizontalLayout {
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: 22px;
+                height: 22px;
+                border-radius: 11px;
+                background: Theme.accent-subtle;
+                border-width: Theme.stroke;
+                border-color: Theme.accent.with-alpha(0.45);
+                Caption { text: root.number; color: Theme.text-accent; font-weight: 600; }
+            }
+        }
+        BodyText { horizontal-stretch: 1; text: root.text; wrap: word-wrap; vertical-alignment: center; }
+    }
+}
+
+component FoundRow {
+    in property <FoundData> server;
+    callback chosen();
+    height: 56px;
+    accessible-role: button;
+    accessible-label: "Use " + root.server.name + " at " + root.server.url;
+    accessible-action-default => { root.chosen(); }
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: press.hovered ? Theme.surface-highest : Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: press.hovered ? Theme.border-emphasis.with-alpha(0.6) : Theme.border-default;
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+        HorizontalLayout {
+            padding-left: Space.lg;
+            padding-right: Space.lg;
+            spacing: Space.md;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Strong { text: root.server.name; overflow: elide; }
+                Caption { text: root.server.url; font-size: Theme.size-caption + 1px; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Glyph { size: 15px; commands: Icons.chevron-right; }
+            }
+        }
+    }
+    press := Pressable { activated => { root.chosen(); } }
+}
+
+/// Something that could be pinned, pressed to pin it and again to change your mind.
+component PickTile {
+    in property <FirstPinData> pick;
+    height: 54px;
+    accessible-role: checkbox;
+    accessible-label: root.pick.name;
+    accessible-description: root.pick.detail;
+    accessible-checkable: true;
+    accessible-checked: root.pick.chosen;
+    accessible-action-default => { press.activated(); }
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: root.pick.chosen ? Theme.accent-subtle
+            : press.hovered ? Theme.surface-highest : Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: root.pick.chosen ? Theme.accent.with-alpha(0.65)
+            : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+        transform-scale: press.down ? Theme.press-scale : 1;
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+        animate transform-scale { duration: Theme.press; easing: ease-out; }
+        HorizontalLayout {
+            padding-left: Space.md;
+            padding-right: Space.md;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                Glyph { size: 20px; commands: root.pick.glyph; colour: root.pick.chosen ? Theme.text-accent : Theme.text-muted; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 1px;
+                Strong { text: root.pick.name; overflow: elide; }
+                Caption { text: root.pick.detail; font-size: Theme.size-caption + 1px; overflow: elide; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    border-radius: 10px;
+                    background: Theme.accent.with-alpha(root.pick.chosen ? 1 : 0);
+                    border-width: Theme.stroke;
+                    border-color: root.pick.chosen ? Theme.accent-pressed : Theme.border-default;
+                    animate background { duration: Theme.hover; easing: ease-out; }
+                    if root.pick.chosen: Glyph { size: 13px; commands: Icons.check; colour: Theme.text-inverse; }
+                }
+            }
+        }
+    }
+    press := Pressable { activated => { House.pin(root.pick.id); } }
+}
+
+/// One line of what comes next.
+component Fact {
+    in property <string> icon;
+    in property <string> title;
+    in property <string> detail;
+    HorizontalLayout {
+        spacing: Space.lg;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Glyph { size: 20px; commands: root.icon; colour: Theme.text-accent; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Strong { text: root.title; wrap: word-wrap; }
+            Muted { text: root.detail; wrap: word-wrap; }
+        }
+    }
+}
+
+/// A step's own part of the page. All of them are kept, so going back finds things as they were.
+component StepSlot {
+    in property <bool> shown;
+    in property <string> title;
+    in property <string> detail;
+    width: 100%;
+    height: 100%;
+    visible: root.shown;
+    property <float> t: root.shown ? 1 : 0;
+    animate t { duration: root.shown ? Theme.page : 0ms; easing: linear; }
+    property <float> risen: Theme.ease(root.t);
+    Scroller {
+        x: (1 - root.risen) * 18px;
+        width: 100%;
+        height: 100%;
+        opacity: root.t;
+        gap: Space.lg;
+        bleed: 14px;
+        bar-out: 18px;
+        VerticalLayout {
+            spacing: Space.sm;
+            PageTitle { text: root.title; font-size: Theme.size-display - 2px; }
+            Muted { text: root.detail; wrap: word-wrap; }
+        }
+        @children
+        // Room for the last thing's focus ring.
+        Rectangle { height: 1px; }
+    }
+}
+
+/// The guided setup, over the whole window but its title bar.
+export component WelcomePage {
+    property <float> t: Welcome.open ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    visible: root.t > 0;
+    opacity: root.t;
+    property <bool> first: Welcome.step == 0;
+
+    /// Puts the keyboard on whatever the step is about.
+    public function take-focus() {
+        if root.first {
+            set-up.take-focus();
+        } else if Welcome.step == 1 {
+            address.take-focus();
+        } else if Welcome.step == 2 {
+            token.take-focus();
+        } else if Welcome.step == 3 {
+            search.take-focus();
+        } else {
+            next.take-focus();
+        }
+    }
+
+    Rectangle { background: Theme.surface-base; }
+    Sky { awake: Welcome.open && App.awake; }
+    // Nothing behind can be pressed or scrolled.
+    TouchArea { scroll-event(event) => { accept } }
+
+    // Tab goes round inside the setup: past either end it comes back.
+    FocusScope {
+        width: 1px;
+        height: 1px;
+        enabled: Welcome.open;
+        focus-on-click: false;
+        focus-gained(reason) => { leave.take-focus(); }
+    }
+
+    // ------------------------------------------------------------- hello
+    hello := VerticalLayout {
+        visible: root.first;
+        x: (parent.width - self.width) / 2;
+        y: Space.titlebar + max(Space.md, (parent.height - Space.titlebar - self.height) / 2 - 12px);
+        width: min(560px, root.width - 2 * Space.xl);
+        height: self.preferred-height;
+        spacing: Space.lg;
+        Rectangle {
+            height: 104px;
+            // The lamp over the door.
+            Rectangle {
+                width: 220px;
+                height: 220px;
+                background: @radial-gradient(circle, Theme.accent.with-alpha(0.2) 0%, Theme.accent.with-alpha(0) 66%);
+            }
+            Mark { size: 76px; }
+        }
+        Wordmark { font-size: 24px; horizontal-alignment: center; wrap: word-wrap; }
+        Muted {
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            font-size: Theme.size-subtitle;
+            text: "Your lights, scenes and automations, one click from the taskbar, so the house is ready before you are.";
+        }
+        HorizontalLayout {
+            alignment: center;
+            spacing: Space.sm;
+            set-up := Button { kind: ButtonKind.primary; text: "Set it up"; clicked => { Welcome.next(); } }
+            Button { text: "Show me around first"; clicked => { Welcome.tour(); } }
+            Button { kind: ButtonKind.ghost; text: "Not now"; clicked => { Welcome.leave(); } }
+        }
+        Caption {
+            horizontal-alignment: center;
+            wrap: word-wrap;
+            color: Theme.text-faint;
+            text: "It takes about two minutes. The app talks to your Home Assistant, and once a day asks GitHub whether there is a newer version, which you can turn off in Settings. Your access token is encrypted for your Windows account.";
+        }
+    }
+
+    // ------------------------------------------------------------- the steps
+    column := Rectangle {
+        visible: !root.first;
+        width: min(640px, root.width - 2 * Space.xxl);
+        height: min(620px, root.height - Space.titlebar - 2 * Space.lg);
+        x: (parent.width - self.width) / 2;
+        y: Space.titlebar + (parent.height - Space.titlebar - self.height) / 2;
+
+        head := HorizontalLayout {
+            y: 0px;
+            height: Space.control;
+            spacing: Space.md;
+            Caption {
+                text: "Step " + Welcome.step + " of 4";
+                vertical-alignment: center;
+            }
+            // Four bars, filled as far as this.
+            for number in [1, 2, 3, 4]: VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Rectangle {
+                    height: 3px;
+                    border-radius: 1.5px;
+                    background: number <= Welcome.step ? Theme.accent : Theme.text-faint.with-alpha(0.3);
+                    animate background { duration: Theme.page; easing: ease-out; }
+                }
+            }
+            leave := Button { kind: ButtonKind.ghost; text: "Leave setup"; clicked => { Welcome.leave(); } }
+        }
+
+        Rectangle {
+            y: head.height + Space.lg;
+            height: parent.height - self.y - foot.height - Space.md;
+
+            StepSlot {
+                shown: Welcome.step == 1;
+                title: "Where is your Home Assistant?";
+                detail: "The address you type in your browser to open it.";
+                VerticalLayout {
+                    spacing: Space.sm;
+                    Strong { text: "Server address"; }
+                    address := Field {
+                        label: "Server address";
+                        placeholder: "http://homeassistant.local:8123";
+                        invalid: Welcome.problem != "";
+                        text <=> Settings.server;
+                        edited(text) => { Welcome.edited(); }
+                        accepted(text) => { Welcome.next(); }
+                    }
+                    if Welcome.problem != "": Outcome {
+                        text: Welcome.problem;
+                        // Emptied, it was no address at all, and what is said already says enough.
+                        advice: Settings.server == "" ? "" : "Try the address in your browser. If Home Assistant opens there, copy the address from the bar, up to and including the number after the colon.";
+                    }
+                }
+                if Settings.server.to-lowercase().starts-with("https:"): SettingRow {
+                    last: true;
+                    title: "Accept self-signed certificates";
+                    detail: "Only for a certificate you issued yourself on your own network.";
+                    Switch {
+                        label: "Accept self-signed certificates";
+                        checked: Settings.self-signed;
+                        toggled(on) => {
+                            Settings.self-signed = on;
+                            Welcome.edited();
+                        }
+                    }
+                }
+                Card {
+                    gap: Space.md;
+                    title: "Not sure?";
+                    detail: "I can ask your home network which computer it is on, then try the address it gives.";
+                    for server in Welcome.found: FoundRow {
+                        server: server;
+                        chosen => { Welcome.take(server.url); }
+                    }
+                    if Welcome.looked && Welcome.found.length == 0: Muted {
+                        text: "Nothing answered. It may be on another network, or your router may keep such questions to itself. Type the address instead.";
+                        wrap: word-wrap;
+                        accessible-live-region: polite;
+                    }
+                    HorizontalLayout {
+                        alignment: start;
+                        Button {
+                            icon: Icons.search;
+                            text: Welcome.looking ? "Looking" : Welcome.looked ? "Look again" : "Find it for me";
+                            enabled: !Welcome.looking;
+                            clicked => { Welcome.look(); }
+                        }
+                    }
+                }
+            }
+
+            StepSlot {
+                shown: Welcome.step == 2;
+                title: "Let the app in";
+                detail: (Welcome.greeting != "" ? Welcome.greeting + " " : "") + "It needs an access token, which is a password for this app alone. You can take it back at any time.";
+                Card {
+                    gap: Space.md;
+                    Numbered { number: 1; text: "Open your profile in Home Assistant, on its Security page. Sign in if it asks."; }
+                    HorizontalLayout {
+                        alignment: start;
+                        padding-left: 34px;
+                        Button { icon: Icons.expand; text: "Open that page"; clicked => { Welcome.open-token-page(); } }
+                    }
+                    Numbered { number: 2; text: "Scroll to the end, to Long-lived access tokens, and press Create token."; }
+                    Numbered { number: 3; text: "Call it Fate Takes You Home and press OK. Copy the token there and then: Home Assistant shows it only once."; }
+                    Numbered { number: 4; text: "Paste it here."; }
+                    token := Field {
+                        label: "Access token";
+                        placeholder: Welcome.has-token ? "Leave this empty to keep the one you have"
+                            : Settings.other-address ? "This address needs a token of its own" : "Paste the token";
+                        secret: true;
+                        invalid: Settings.result != "" && !Settings.result-ok;
+                        text <=> Settings.token;
+                        edited(text) => { Welcome.edited(); }
+                        accepted(text) => {
+                            if next.enabled {
+                                Welcome.next();
+                            }
+                        }
+                    }
+                    if Settings.result != "": Outcome {
+                        good: Settings.result-ok;
+                        text: Settings.result;
+                        advice: Settings.result-ok ? "" : "If the address is right, make a new token and paste the whole of it.";
+                    }
+                }
+            }
+
+            StepSlot {
+                shown: Welcome.step == 3;
+                title: "Choose a few to start with";
+                detail: "Pinned things are on the Home page and in the panel by the clock. You can change them whenever you like.";
+                search := Field {
+                    icon: Icons.search;
+                    label: "Search";
+                    placeholder: "Search by name, room or entity id";
+                    text <=> Welcome.query;
+                    edited(text) => { Welcome.find(text); }
+                }
+                if Welcome.picks.length > 0: grid := Rectangle {
+                    property <int> columns: max(1, floor((self.width + Space.sm) / (250px + Space.sm)));
+                    property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
+                    height: ceil(Welcome.picks.length / self.columns) * (54px + Space.sm) - Space.sm;
+                    for pick[index] in Welcome.picks: PickTile {
+                        x: mod(index, grid.columns) * (grid.cell + Space.sm);
+                        y: floor(index / grid.columns) * (54px + Space.sm);
+                        width: grid.cell;
+                        pick: pick;
+                    }
+                }
+                if Welcome.picks.length == 0: Muted {
+                    text: App.link == Link.ready ? Welcome.nothing
+                        : App.link == Link.busy ? "Reading what is in your house." : App.status;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+            }
+
+            StepSlot {
+                shown: Welcome.step == 4;
+                title: App.configured ? "The house is ready" : "One thing left to do";
+                detail: !App.configured ? "The app is not connected yet. Go back to finish, or do it later on the Settings page."
+                    : House.pinned.length == 0 ? "Nothing is pinned yet. The pin beside each device on the Everything page does that."
+                    : House.pinned.length == 1 ? "1 thing is pinned." : House.pinned.length + " things are pinned.";
+                Card {
+                    Fact {
+                        icon: Icons.home;
+                        title: "Click the arch beside the clock";
+                        detail: "The panel with your pins opens. Click it again, or press Esc, and it goes.";
+                    }
+                    Fact {
+                        icon: Icons.expand;
+                        title: "Double-click it for this window";
+                        detail: "Closing the window keeps the app beside the clock. Settings can change both.";
+                    }
+                    Fact {
+                        icon: Icons.pin;
+                        title: "If you cannot see it";
+                        detail: "Windows tucks new icons away behind the small arrow there. Drag it out onto the taskbar and it stays.";
+                    }
+                }
+            }
+        }
+
+        foot := HorizontalLayout {
+            y: parent.height - self.height;
+            height: Space.control;
+            spacing: Space.sm;
+            Button { kind: ButtonKind.ghost; text: "Back"; clicked => { Welcome.back(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if Welcome.step < 4: Button { kind: ButtonKind.ghost; text: "Skip this step"; clicked => { Welcome.skip(); } }
+            if Welcome.step == 4: Button { text: "Show me around"; clicked => { Welcome.tour(); } }
+            next := Button {
+                kind: ButtonKind.primary;
+                text: Welcome.step == 1 ? (Welcome.knocking ? "Checking" : "Next")
+                    : Welcome.step == 2 ? (Settings.testing ? "Testing" : "Test and connect")
+                    : Welcome.step == 3 ? "Next" : "Finish";
+                enabled: Welcome.step == 1 ? !Welcome.knocking && Settings.server != ""
+                    : Welcome.step == 2 ? !Settings.testing && (Settings.token != "" || Welcome.has-token) : true;
+                clicked => { Welcome.next(); }
+            }
+        }
+    }
+
+    FocusScope {
+        x: 1px;
+        width: 1px;
+        height: 1px;
+        enabled: Welcome.open;
+        focus-on-click: false;
+        focus-gained(reason) => { root.take-focus(); }
+    }
+}

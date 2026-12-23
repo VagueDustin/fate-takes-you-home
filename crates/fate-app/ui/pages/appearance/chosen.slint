@@ -1,0 +1,112 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../../theme.slint";
+import { ThemeTools } from "../../state/theme-tools.slint";
+import { Glyph } from "../../components/glyph.slint";
+import { Strong, Muted } from "../../components/type.slint";
+import { Button, ButtonKind, Card, Chip, Field, Tone } from "../../components/controls.slint";
+
+export global ThemeIcons {
+    out property <string> undo: "M8.5,5 L4.5,9 L8.5,13 M4.5,9 L14.2,9 A5.25,5.25 0 0 1 14.2,19.5 L10,19.5";
+    out property <string> redo: "M15.5,5 L19.5,9 L15.5,13 M19.5,9 L9.8,9 A5.25,5.25 0 0 0 9.8,19.5 L14,19.5";
+    out property <string> bring-in: "M12,4 L12,14.6 M7.5,10.4 L12,15 L16.5,10.4 M5,19.6 L19,19.6";
+    out property <string> play: "M8,5 L18.5,12 L8,19 Z";
+}
+
+/// The theme in use, and what can be done with it.
+export component ChosenTheme {
+    VerticalLayout {
+        Card {
+            gap: Space.md;
+            if !ThemeTools.renaming: VerticalLayout {
+                spacing: Space.xs;
+                HorizontalLayout {
+                    spacing: Space.md;
+                    Strong {
+                        text: ThemeTools.name;
+                        font-size: Theme.size-subtitle;
+                        overflow: elide;
+                        vertical-alignment: center;
+                    }
+                    Chip { text: ThemeTools.own ? "Yours" : "Comes with the app"; tone: ThemeTools.own ? Tone.brand : Tone.neutral; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if ThemeTools.detail != "": Muted { text: ThemeTools.detail; wrap: word-wrap; }
+            }
+            if ThemeTools.renaming: HorizontalLayout {
+                spacing: Space.sm;
+                name := Field {
+                    label: "New name for this theme";
+                    placeholder: "What to call it";
+                    text <=> ThemeTools.new-name;
+                    init => { self.take-focus(); }
+                    accepted(name) => { ThemeTools.rename(name); }
+                    key(event) => {
+                        if event.text == Key.Escape {
+                            ThemeTools.stop-renaming();
+                            return accept;
+                        }
+                        reject
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button {
+                        kind: ButtonKind.primary;
+                        text: "Rename";
+                        enabled: ThemeTools.new-name != "";
+                        clicked => { ThemeTools.rename(ThemeTools.new-name); }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Button { kind: ButtonKind.ghost; text: "Cancel"; clicked => { ThemeTools.stop-renaming(); } }
+                }
+            }
+            if !ThemeTools.renaming: HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+                Button {
+                    kind: ButtonKind.primary;
+                    text: ThemeTools.own ? "Edit" : "Customise";
+                    clicked => { ThemeTools.edit(); }
+                }
+                Button { text: "Duplicate"; clicked => { ThemeTools.duplicate(); } }
+                if ThemeTools.own: Button { text: "Rename"; clicked => { ThemeTools.start-renaming(); } }
+                Button { text: "Export"; clicked => { ThemeTools.export(); } }
+                if ThemeTools.own: Button { kind: ButtonKind.danger; text: "Delete"; clicked => { ThemeTools.delete(); } }
+            }
+        }
+    }
+}
+
+/// Says that a file held over the window can be let go of.
+export component DropHint {
+    property <float> t: ThemeTools.dropping ? 1 : 0;
+    animate t { duration: Theme.hover; easing: ease-out; }
+    visible: root.t > 0;
+    opacity: root.t;
+    Rectangle {
+        background: Theme.surface-base.with-alpha(0.94);
+    }
+    Rectangle {
+        x: Space.xl;
+        y: Space.xl;
+        width: parent.width - 2 * Space.xl;
+        height: parent.height - 2 * Space.xl;
+        border-radius: Theme.radius-lg;
+        border-width: 2px;
+        border-color: Theme.accent.with-alpha(0.7);
+        background: Theme.accent-subtle;
+        VerticalLayout {
+            alignment: center;
+            spacing: Space.md;
+            HorizontalLayout {
+                alignment: center;
+                Glyph { size: 40px; commands: ThemeIcons.bring-in; colour: Theme.text-accent; }
+            }
+            Strong { text: "Let go to add this theme"; font-size: Theme.size-subtitle; horizontal-alignment: center; }
+        }
+    }
+}

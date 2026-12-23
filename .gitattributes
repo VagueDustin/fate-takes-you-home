@@ -10,6 +10,9 @@
 # Source and data.
 *.cs      text diff=csharp
 *.xaml    text
+*.rs      text diff=rust
+*.slint   text
+*.toml    text
 *.csproj  text
 *.props   text
 *.targets text

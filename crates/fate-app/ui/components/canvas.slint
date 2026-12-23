@@ -1,0 +1,317 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Layout, WidgetData } from "../state/layout.slint";
+import { WidgetFace } from "widgets.slint";
+import { Hands } from "pressable.slint";
+import { Glyph, Icons } from "glyph.slint";
+
+/// What a widget wears while it is being arranged: an edge, a button to remove it and a corner to
+/// pull. It covers the widget, so nothing underneath can be pressed by mistake.
+component Handles {
+    in property <WidgetData> widget;
+    in property <int> index;
+    in property <bool> in-hand;
+    // Where this widget is on the grid, for turning the pointer's place on it into one on the grid.
+    in property <length> grid-x;
+    in property <length> grid-y;
+    callback reached();
+    callback rename();
+    property <bool> chosen: Layout.selected == root.index;
+    property <bool> near: cover.has-hover || grip.has-hover || bin.has-hover || root.in-hand;
+
+    accessible-role: list-item;
+    accessible-label: root.widget.name;
+    accessible-description: (root.widget.missing ? "Not in Home Assistant. " : "")
+        + "Column " + (root.widget.x + 1) + ", row " + (root.widget.y + 1) + ", " + root.widget.w + " wide, " + root.widget.h + " high";
+    accessible-item-index: root.index;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.chosen;
+    accessible-action-default => { scope.focus(); }
+
+    function press(by-corner: bool, x: length, y: length) {
+        Hands.on-keys = false;
+        root.touched-x = x;
+        root.touched-y = y;
+        scope.focus();
+        Layout.select(root.index);
+        Layout.press(root.index, by-corner, root.grid-x + x, root.grid-y + y);
+    }
+    // Slint hears nothing more of a press once any button goes up, so whichever it is ends it. Any
+    // but the one that began it is somebody changing their mind.
+    function lift(button: PointerEventButton) {
+        if button == PointerEventButton.left {
+            Layout.release();
+        } else {
+            Layout.abandon();
+        }
+    }
+    // Where the pointer last pressed, on this widget.
+    property <length> touched-x;
+    property <length> touched-y;
+    // Taking a step back can leave the keyboard on a widget that nothing is selected on.
+    function begin-naming() {
+        Layout.select(root.index);
+        root.rename();
+    }
+    function take-over() {
+        if Layout.selected == root.index {
+            scope.focus();
+            root.reached();
+        }
+    }
+    init => { root.take-over(); }
+    property <int> summon: Layout.summon;
+    changed summon => { root.take-over(); }
+    // Moved with the keys it can leave the view, and the view goes after it.
+    property <int> place: root.widget.y * 100 + root.widget.h;
+    changed place => {
+        if scope.has-focus && Layout.held < 0 {
+            root.reached();
+        }
+    }
+
+    cover := TouchArea {
+        mouse-cursor: self.pressed ? MouseCursor.grabbing : MouseCursor.grab;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.press(false, self.mouse-x, self.mouse-y);
+            } else if event.kind == PointerEventKind.cancel {
+                Layout.abandon();
+            } else if event.kind == PointerEventKind.up {
+                root.lift(event.button);
+            }
+        }
+        moved => { Layout.move(root.grid-x + self.mouse-x, root.grid-y + self.mouse-y); }
+        double-clicked => { root.begin-naming(); }
+    }
+
+    scope := FocusScope {
+        // Slint scrolls whatever takes the keyboard into view. All of the widget would slip from
+        // under a pointer that is on the part that shows, so for a pointer it is only the spot.
+        x: Hands.on-keys ? 0px : root.touched-x;
+        y: Hands.on-keys ? 0px : root.touched-y;
+        width: Hands.on-keys ? parent.width : 1px;
+        height: Hands.on-keys ? parent.height : 1px;
+        focus-on-click: false;
+        focus-gained(reason) => {
+            if reason == FocusReason.tab-navigation {
+                Hands.on-keys = true;
+            }
+            Layout.select(root.index);
+            // What the pointer is on is in view already, and must not slip from under it.
+            if Hands.on-keys {
+                root.reached();
+            }
+        }
+        key-pressed(event) => {
+            // With a widget in hand the one key that means anything is the one that lets go of it.
+            if Layout.held >= 0 && event.text != Key.Escape {
+                return accept;
+            }
+            if event.modifiers.control || event.modifiers.alt {
+                return reject;
+            }
+            Hands.on-keys = true;
+            if event.text == Key.LeftArrow {
+                Layout.nudge(root.index, 0, event.modifiers.shift);
+                return accept;
+            }
+            if event.text == Key.RightArrow {
+                Layout.nudge(root.index, 1, event.modifiers.shift);
+                return accept;
+            }
+            if event.text == Key.UpArrow {
+                Layout.nudge(root.index, 2, event.modifiers.shift);
+                return accept;
+            }
+            if event.text == Key.DownArrow {
+                Layout.nudge(root.index, 3, event.modifiers.shift);
+                return accept;
+            }
+            if event.text == Key.F2 || event.text == Key.Return {
+                root.begin-naming();
+                return accept;
+            }
+            if event.text == Key.Delete || event.text == Key.Backspace {
+                // A held key would go on to take away whatever is next.
+                if !event.repeat {
+                    Layout.remove(root.index);
+                }
+                return accept;
+            }
+            reject
+        }
+    }
+
+    // The edge says which one the bar beneath is about.
+    Rectangle {
+        border-radius: Theme.radius-md + 2px;
+        border-width: root.chosen ? 2px : Theme.stroke;
+        border-color: root.chosen ? Theme.accent
+            : root.near ? Theme.border-emphasis.with-alpha(0.7) : Theme.border-default;
+        animate border-color { duration: Theme.hover; easing: ease-out; }
+    }
+    if scope.has-focus && Hands.on-keys: Rectangle {
+        x: -4px;
+        y: -4px;
+        width: parent.width + 8px;
+        height: parent.height + 8px;
+        border-radius: Theme.radius-md + 6px;
+        border-width: 2px;
+        border-color: Theme.border-emphasis;
+    }
+
+    corner := Glyph {
+        x: parent.width - self.width - 3px;
+        y: parent.height - self.height - 3px;
+        size: 14px;
+        commands: "M20,9 L9,20 M20,16 L16,20";
+        colour: grip.has-hover || grip.pressed || root.chosen ? Theme.text-accent : Theme.text-muted;
+    }
+    // More than twice as big as it looks: nobody should have to aim for three pixels.
+    grip := TouchArea {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        width: 30px;
+        height: 30px;
+        mouse-cursor: nwse-resize;
+        pointer-event(event) => {
+            if event.button == PointerEventButton.left && event.kind == PointerEventKind.down {
+                root.press(true, self.x + self.mouse-x, self.y + self.mouse-y);
+            } else if event.kind == PointerEventKind.cancel {
+                Layout.abandon();
+            } else if event.kind == PointerEventKind.up {
+                root.lift(event.button);
+            }
+        }
+        moved => { Layout.move(root.grid-x + self.x + self.mouse-x, root.grid-y + self.y + self.mouse-y); }
+    }
+
+    // Not a stop for Tab, or every widget would be two. The Delete key and the bar do the same.
+    Rectangle {
+        x: parent.width - self.width - 6px;
+        y: 6px;
+        width: 24px;
+        height: 24px;
+        visible: (root.near || root.chosen) && !root.in-hand;
+        border-radius: 12px;
+        background: bin.has-hover ? Theme.danger : Theme.surface-raised;
+        border-width: Theme.stroke;
+        border-color: bin.has-hover ? Theme.danger : Theme.border-default;
+        accessible-role: button;
+        accessible-label: "Remove " + root.widget.name;
+        accessible-action-default => { Layout.remove(root.index); }
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+        Glyph { size: 13px; commands: Icons.close; colour: bin.has-hover ? Theme.text-inverse : Theme.text-muted; }
+        bin := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { Layout.remove(root.index); }
+        }
+    }
+}
+
+/// The widgets of a home page or a panel, each on its cells, and the place where they are arranged.
+///
+/// The widgets stay themselves while they are arranged, so what is seen is what will be there.
+export component WidgetCanvas {
+    // Something was reached or moved with the keyboard, at this height on the grid.
+    callback reached(length, length);
+    callback rename();
+
+    property <length> across: (self.width + Layout.gap) / Layout.columns;
+    property <length> down: Layout.row-height + Layout.gap;
+    property <bool> lifted: Layout.held >= 0;
+    height: max(0px, Layout.rows * root.down - Layout.gap);
+    accessible-role: list;
+    accessible-label: "Widgets";
+
+    init => { Layout.measured(self.width); }
+    changed width => { Layout.measured(self.width); }
+
+    if Layout.arranging: grid := Rectangle {
+        property <float> t: 0;
+        init => { self.t = 1; }
+        animate t { duration: Theme.page; easing: linear; }
+        width: 100%;
+        height: 100%;
+        opacity: self.t;
+        for cell in Layout.columns * Layout.rows: Rectangle {
+            x: mod(cell, Layout.columns) * root.across;
+            y: floor(cell / Layout.columns) * root.down;
+            width: root.across - Layout.gap;
+            height: Layout.row-height;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-sunken.with-alpha(0.35);
+            border-width: Theme.stroke;
+            border-color: Theme.border-default.with-alpha(root.lifted ? 0.55 : 0.3);
+            animate border-color { duration: Theme.hover; easing: ease-out; }
+        }
+    }
+
+    for widget[index] in Layout.widgets: slot := Rectangle {
+        property <bool> in-hand: Layout.held == index;
+        property <bool> carried: self.in-hand && !Layout.resizing;
+        property <length> home-x: widget.x * root.across;
+        property <length> home-y: widget.y * root.down;
+        z: Layout.on-top == index ? 1 : 0;
+        width: 100%;
+        height: 100%;
+
+        // Where it will land, under the card in hand.
+        if self.carried: Rectangle {
+            x: slot.home-x;
+            y: slot.home-y;
+            width: widget.w * root.across - Layout.gap;
+            height: widget.h * root.down - Layout.gap;
+            border-radius: Theme.radius-md + 2px;
+            background: Theme.accent-subtle;
+            border-width: 1.5px;
+            border-color: Theme.accent;
+            animate x, y { duration: Theme.hover; easing: ease-out; }
+        }
+
+        card := Rectangle {
+            x: slot.carried ? Layout.held-x : slot.home-x;
+            y: slot.carried ? Layout.held-y : slot.home-y;
+            width: widget.w * root.across - Layout.gap;
+            height: widget.h * root.down - Layout.gap;
+            // A little past its place and back, as a thing with weight would. In hand it keeps up
+            // with the pointer instead.
+            animate x, y { duration: Layout.settling && !slot.carried ? Theme.page * 1.35 : 0ms; easing: cubic-bezier(0.3, 1.35, 0.55, 1); }
+            animate width, height { duration: Layout.settling ? Theme.page * 1.2 : 0ms; easing: cubic-bezier(0.3, 1.2, 0.55, 1); }
+
+            Rectangle {
+                width: 100%;
+                height: 100%;
+                border-radius: Theme.radius-md + 2px;
+                transform-scale: slot.carried ? 1.03 : 1;
+                drop-shadow-blur: slot.in-hand ? Theme.shadow-blur : 0px;
+                drop-shadow-offset-y: slot.in-hand ? Theme.shadow-depth : 0px;
+                drop-shadow-color: slot.in-hand ? Theme.shadow : Theme.shadow.with-alpha(0);
+                background: slot.in-hand ? Theme.surface-overlay : Theme.surface-overlay.with-alpha(0);
+                animate transform-scale { duration: Theme.press; easing: ease-out; }
+                WidgetFace {
+                    width: 100%;
+                    height: 100%;
+                    widget: widget;
+                    order: index;
+                    row-height: Layout.row-height;
+                    inert: Layout.arranging;
+                }
+            }
+            if Layout.arranging: Handles {
+                width: 100%;
+                height: 100%;
+                widget: widget;
+                index: index;
+                in-hand: slot.in-hand;
+                grid-x: card.x;
+                grid-y: card.y;
+                reached => { root.reached(slot.home-y, card.height); }
+                rename => { root.rename(); }
+            }
+        }
+    }
+}

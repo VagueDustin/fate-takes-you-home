@@ -1,0 +1,365 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Shortcuts, ShortcutData } from "../state/shortcuts.slint";
+import { Icons, Glyph } from "../components/glyph.slint";
+import { PageHeading, Strong, Caption, Muted, BodyText } from "../components/type.slint";
+import { Button, ButtonKind, IconButton, Card, Field, Select, Slider } from "../components/controls.slint";
+import { KeyBox, Remark } from "../components/keybox.slint";
+import { DevicePicker } from "../components/device-picker.slint";
+import { Scroller } from "../components/scroller.slint";
+
+/// What a shortcut does, its keys, and anything wrong with them.
+component ShortcutLine {
+    in property <ShortcutData> data;
+    in property <bool> last;
+    out property <bool> focused: box.focused;
+    property <bool> recording: Shortcuts.recording == root.data.key;
+    property <string> remark: root.recording ? Shortcuts.refused : root.data.problem;
+    HorizontalLayout {
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Strong { text: root.data.title; wrap: word-wrap; }
+            // In the place of the description, so that nothing on the page moves.
+            Muted {
+                text: root.recording ? "Hold Ctrl or Alt and press a key. Esc leaves it as it was." : root.data.detail;
+                wrap: word-wrap;
+            }
+            if root.remark != "": Remark { text: root.remark; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            box := KeyBox {
+                label: root.data.title;
+                keys: root.data.keys;
+                spoken: root.data.spoken;
+                recording: root.recording;
+                held: Shortcuts.held;
+                trouble: root.data.problem != "";
+                record => { Shortcuts.record(root.data.key); }
+                stop => { Shortcuts.stop(); }
+                clear => { Shortcuts.clear(root.data.key); }
+            }
+        }
+        @children
+    }
+    if !root.last: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border-default.with-alpha(0.5);
+    }
+}
+
+/// A caption over a control, in the editor.
+component Labelled {
+    in property <string> label;
+    VerticalLayout {
+        spacing: 6px;
+        Caption { text: root.label; font-weight: 600; }
+        @children
+    }
+}
+
+/// Everything about one device shortcut but its keys.
+component Editor {
+    // Something in here has the keyboard, and where it is on the screen.
+    callback reached(length, length);
+    // It is about to go, and whatever in it has the keyboard with it.
+    callback left();
+    function shows(top: length, height: length) {
+        root.reached(top, height);
+    }
+    // The slider goes when the action has no value, without saying that it had the keyboard.
+    property <bool> on-slider;
+    property <bool> takes-value: Shortcuts.takes-value;
+    changed takes-value => {
+        if !root.takes-value && root.on-slider {
+            root.on-slider = false;
+            what.take-focus();
+        }
+    }
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.surface-overlay.with-alpha(0.55);
+        border-width: Theme.stroke;
+        border-color: Theme.border-subtle;
+    }
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.lg;
+        HorizontalLayout {
+            spacing: Space.lg;
+            Labelled {
+                horizontal-stretch: 1;
+                label: "What it does";
+                what := Select {
+                    height: Space.field;
+                    label: "What it does";
+                    options: Shortcuts.actions;
+                    current: Shortcuts.action;
+                    chosen(index) => { Shortcuts.choose-action(index); }
+                    changed focused => { if self.focused { root.shows(self.absolute-position.y, self.height); } }
+                }
+            }
+            Labelled {
+                horizontal-stretch: 1;
+                label: "Name";
+                Field {
+                    label: "Name";
+                    placeholder: Shortcuts.name-hint;
+                    text <=> Shortcuts.name;
+                    edited(text) => { Shortcuts.rename(text); }
+                    changed has-focus => { if self.has-focus { root.shows(self.absolute-position.y, self.height); } }
+                }
+            }
+        }
+        if Shortcuts.takes-value: Labelled {
+            label: Shortcuts.value-label;
+            HorizontalLayout {
+                spacing: Space.md;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Slider {
+                        label: Shortcuts.value-label;
+                        value: Shortcuts.value;
+                        value-text: round(Shortcuts.value) + "%";
+                        minimum: Shortcuts.least;
+                        step: 5;
+                        moved(value) => { Shortcuts.set-value(value); }
+                        released => { Shortcuts.settle-value(); }
+                        changed focused => {
+                            root.on-slider = self.focused;
+                            if self.focused {
+                                root.shows(self.absolute-position.y, self.height);
+                            }
+                        }
+                    }
+                }
+                Strong { width: 44px; text: round(Shortcuts.value) + "%"; horizontal-alignment: right; vertical-alignment: center; }
+            }
+        }
+        VerticalLayout {
+            spacing: Space.sm;
+            HorizontalLayout {
+                spacing: Space.md;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Caption { text: "Devices"; font-weight: 600; }
+                }
+                choose := Button {
+                    icon: Shortcuts.picking ? Icons.check : Icons.plus;
+                    text: Shortcuts.picking ? "Done" : "Add devices";
+                    clicked => {
+                        // The search box goes with the picker, and may have the keyboard.
+                        choose.take-focus();
+                        Shortcuts.pick(!Shortcuts.picking);
+                    }
+                    changed focused => { if self.focused { root.shows(self.absolute-position.y, self.height); } }
+                }
+            }
+            for target in Shortcuts.targets: chosen := Rectangle {
+                height: 44px;
+                border-radius: Theme.radius-md;
+                background: Theme.surface-raised;
+                border-width: Theme.stroke;
+                border-color: Theme.border-default.with-alpha(0.7);
+                HorizontalLayout {
+                    padding-left: Space.md;
+                    padding-right: 6px;
+                    spacing: Space.md;
+                    VerticalLayout {
+                        alignment: center;
+                        Glyph { size: 18px; commands: target.glyph; colour: target.skipped ? Theme.text-faint : Theme.text-muted; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        alignment: center;
+                        Strong { text: target.name; overflow: elide; color: target.skipped ? Theme.text-muted : Theme.text-primary; }
+                        Caption { text: target.detail; overflow: elide; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        drop := IconButton {
+                            size: 30px;
+                            glyph-size: 15px;
+                            icon: Icons.close;
+                            label: "Take out " + target.name;
+                            clicked => {
+                                if drop.focused {
+                                    choose.take-focus();
+                                }
+                                Shortcuts.remove-target(target.id);
+                            }
+                            changed focused => { if self.focused { root.shows(chosen.absolute-position.y, chosen.height); } }
+                        }
+                    }
+                }
+            }
+            if Shortcuts.targets.length == 0 && !Shortcuts.picking: Muted { text: "No devices yet."; }
+            if Shortcuts.picking: picker := DevicePicker {
+                done => {
+                    choose.take-focus();
+                    Shortcuts.pick(false);
+                }
+                changed height => { root.shows(self.absolute-position.y, self.height); }
+                init => { root.shows(self.absolute-position.y, self.height); }
+            }
+        }
+        if Shortcuts.note != "": Remark { text: Shortcuts.note; }
+        HorizontalLayout {
+            spacing: Space.sm;
+            Button {
+                text: "Try it";
+                enabled: Shortcuts.targets.length > 0;
+                clicked => { Shortcuts.try-it(); }
+                changed focused => { if self.focused { root.shows(self.absolute-position.y, self.height); } }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            remove := Button {
+                kind: ButtonKind.danger;
+                text: "Remove shortcut";
+                clicked => {
+                    root.left();
+                    Shortcuts.remove(Shortcuts.editing);
+                }
+                changed focused => { if self.focused { root.shows(self.absolute-position.y, self.height); } }
+            }
+        }
+    }
+}
+
+/// A device shortcut, with its editor under it while it is open.
+component DeviceShortcut {
+    in property <ShortcutData> data;
+    in property <bool> last;
+    callback reached(length, length);
+    callback left();
+    property <bool> open: Shortcuts.editing == root.data.key;
+    // It closes at once: there is one editor, and by then it is about another shortcut.
+    property <float> t: root.open ? 1 : 0;
+    animate t { duration: root.open ? Theme.page : 0ms; easing: linear; }
+    // The page follows it down as it opens.
+    changed t => {
+        if root.open {
+            root.reached(root.absolute-position.y, root.height);
+        }
+    }
+    VerticalLayout {
+        ShortcutLine {
+            data: root.data;
+            last: root.last || root.open;
+            changed focused => {
+                if self.focused {
+                    root.reached(self.absolute-position.y, self.height);
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                toggle := IconButton {
+                    icon: root.open ? Icons.chevron-up : Icons.chevron-down;
+                    label: (root.open ? "Close " : "Change ") + root.data.title;
+                    clicked => {
+                        // Something in the editor that is about to close may have the keyboard.
+                        toggle.take-focus();
+                        Shortcuts.edit(root.open ? "" : root.data.key);
+                    }
+                }
+            }
+        }
+        if root.open: Rectangle {
+            height: (editor.preferred-height + Space.lg) * Theme.ease(root.t);
+            clip: root.t < 1;
+            opacity: root.t;
+            editor := Editor {
+                y: 0px;
+                width: 100%;
+                height: self.preferred-height;
+                reached(top, height) => { root.reached(top, height); }
+                left => { root.left(); }
+            }
+        }
+    }
+}
+
+export component ShortcutsPage {
+    /// Scrolls until something shows, with its top winning where it is too tall for both ends. The
+    /// place is where it is on the screen now.
+    function reveal(top: length, height: length) {
+        root.scroll-to(top - page.absolute-position.y, height);
+    }
+    function scroll-to(top: length, height: length) {
+        if top + height > page.height - Space.md {
+            page.offset -= min(top + height - page.height + Space.md, max(0px, top - Space.md));
+        } else if top < Space.md {
+            page.offset = min(0px, page.offset + Space.md - top);
+        }
+    }
+
+    page := Scroller {
+        width: 100%;
+        height: 100%;
+        inset: Space.xl;
+        gap: Space.lg;
+        PageHeading { title: "Shortcuts"; detail: "Keys that work from anywhere in Windows, whichever program you are in."; }
+
+        Card {
+            title: "This app";
+            gap: Space.xs;
+            for shortcut[index] in Shortcuts.own: ShortcutLine {
+                data: shortcut;
+                last: index == Shortcuts.own.length - 1;
+                changed focused => {
+                    if self.focused {
+                        root.reveal(self.absolute-position.y, self.height);
+                    }
+                }
+            }
+        }
+
+        Card {
+            title: "Your devices";
+            detail: "Several devices act as one. Brightness and volume carry on for as long as you hold the keys.";
+            gap: Space.xs;
+            for shortcut[index] in Shortcuts.devices: DeviceShortcut {
+                data: shortcut;
+                last: index == Shortcuts.devices.length - 1;
+                reached(top, height) => { root.reveal(top, height); }
+                left => { add.take-focus(); }
+            }
+            if Shortcuts.devices.length == 0: VerticalLayout {
+                padding-top: Space.sm;
+                Muted { text: "None yet. Add one to switch lights, play music or run a scene without opening anything."; wrap: word-wrap; }
+            }
+            HorizontalLayout {
+                padding-top: Space.md;
+                alignment: start;
+                add := Button {
+                    kind: ButtonKind.primary;
+                    icon: Icons.plus;
+                    text: "Add a shortcut";
+                    clicked => { Shortcuts.add(); }
+                    changed focused => {
+                        if self.focused {
+                            root.reveal(self.absolute-position.y, self.height);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // While a box is recording, a press anywhere else on the page only ends that.
+    if Shortcuts.recording != "": TouchArea {
+        clicked => { Shortcuts.stop(); }
+    }
+}

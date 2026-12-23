@@ -1,0 +1,280 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Pins, PinRow } from "../state/pins.slint";
+import { Glyph, Icons } from "glyph.slint";
+import { Pressable, Hands } from "pressable.slint";
+import { Strong, Caption } from "type.slint";
+import { IconButton, Button, ButtonKind } from "controls.slint";
+import { ScrollBar } from "scroller.slint";
+
+/// One pin, to take hold of anywhere but on its button.
+component ArrangeRow {
+    in property <PinRow> pin;
+    in property <int> count;
+    in property <bool> held;
+    // The keyboard is wanted here.
+    in property <bool> called;
+    // Taken hold of this far down the row.
+    callback taken(length);
+    // The pointer is this far down the list.
+    callback carried(length);
+    callback let-go();
+    callback move-to(int);
+    callback go-to(int);
+    callback remove();
+    callback answered();
+
+    changed called => {
+        if self.called {
+            press.take-focus();
+            root.answered();
+        }
+    }
+    // The first row may have been called before it was here to notice.
+    init => {
+        if self.called {
+            press.take-focus();
+            root.answered();
+        }
+    }
+
+    height: 46px;
+    accessible-role: list-item;
+    accessible-label: root.pin.name;
+    accessible-description: "Place " + (root.pin.slot + 1) + " of " + root.count + ". Alt with the up or down arrow moves it, Delete unpins it.";
+    accessible-item-index: root.pin.slot;
+
+    Rectangle {
+        border-radius: Theme.radius-md + 2px;
+        background: root.held || press.hovered ? Theme.surface-highest : Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: root.held ? Theme.border-emphasis
+            : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 5px;
+        drop-shadow-color: root.held ? Theme.shadow : Theme.shadow.with-alpha(0);
+        transform-scale: root.held && Theme.motion ? 1.015 : 1;
+        animate background, border-color, drop-shadow-color, transform-scale { duration: Theme.hover; easing: ease-out; }
+
+        press := Pressable {
+            radius: Theme.radius-md + 2px;
+            mouse-cursor: root.held ? MouseCursor.grabbing : MouseCursor.grab;
+            // The keys that move a pin are for the one that was last pressed.
+            activated => { self.take-focus(); }
+            moved => {
+                if self.pressed {
+                    // A press that shakes a little is still only a press.
+                    if !root.held && abs(self.mouse-y - self.pressed-y) > 4px {
+                        root.taken(self.pressed-y);
+                    }
+                    if root.held {
+                        root.carried(root.y + self.mouse-y);
+                    }
+                }
+            }
+            changed pressed => {
+                if !self.pressed && root.held {
+                    root.let-go();
+                }
+            }
+            key(event) => {
+                if event.text == Key.UpArrow || event.text == Key.DownArrow {
+                    if event.modifiers.alt {
+                        root.move-to(root.pin.slot + (event.text == Key.UpArrow ? -1 : 1));
+                    } else {
+                        root.go-to(root.pin.slot + (event.text == Key.UpArrow ? -1 : 1));
+                    }
+                    return accept;
+                }
+                if event.text == Key.Home || event.text == Key.End {
+                    if event.modifiers.alt {
+                        root.move-to(event.text == Key.Home ? 0 : root.count - 1);
+                    } else {
+                        root.go-to(event.text == Key.Home ? 0 : root.count - 1);
+                    }
+                    return accept;
+                }
+                if event.text == Key.Delete {
+                    // The next pin has the keyboard by the time a held key repeats. Only the last
+                    // one can be put back, so each has to be asked for.
+                    if !event.repeat {
+                        root.remove();
+                    }
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        // The six dots that say this can be picked up.
+        Glyph {
+            x: 10px;
+            size: 16px;
+            commands: "M9,6 L9.01,6 M15,6 L15.01,6 M9,12 L9.01,12 M15,12 L15.01,12 M9,18 L9.01,18 M15,18 L15.01,18";
+            colour: root.held || press.hovered ? Theme.text-accent : Theme.text-faint;
+        }
+        Glyph { x: 38px; size: 19px; commands: root.pin.glyph; }
+        VerticalLayout {
+            x: 70px;
+            width: parent.width - self.x - 48px;
+            height: self.preferred-height;
+            spacing: 1px;
+            Strong { text: root.pin.name; overflow: elide; }
+            Caption { text: root.pin.detail; font-size: Theme.size-caption + 1px; overflow: elide; }
+        }
+        IconButton {
+            x: parent.width - self.width - 8px;
+            size: 30px;
+            glyph-size: 15px;
+            icon: Icons.close;
+            label: "Unpin " + root.pin.name;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+/// Brings back the pin that was taken away last. When that was the only one there is no row left for
+/// the keyboard, so it comes here.
+export component PutBack inherits Button {
+    property <bool> alone: Pins.rows.length == 0;
+    kind: ButtonKind.ghost;
+    text: "Put it back";
+    clicked => { Pins.undo(); }
+    init => {
+        if self.alone {
+            self.take-focus();
+        }
+    }
+    changed alone => {
+        if self.alone {
+            self.take-focus();
+        }
+    }
+}
+
+/// The pinned list while it is being put in order. Rows are drawn by slot and slide to a new one.
+export component ArrangeList {
+    property <length> pitch: 52px;
+    property <length> inset: 4px;
+    property <int> count: Pins.rows.length;
+    // How many rows there is room for, however few are left. Either this list or the page around it
+    // would otherwise scroll back as one goes, and put another under a pointer that has not moved.
+    property <int> kept;
+    out property <length> needed: max(root.count, root.kept) * root.pitch - 6px + root.inset + Space.sm;
+
+    // The row in somebody's hand, by its place in the model, or none.
+    property <int> held: -1;
+    // The one that was last. It stays above the others while it settles.
+    property <int> uppermost: -1;
+    property <length> grip;
+    // Where the pointer is in what can be seen, so that the list can scroll beneath a still one.
+    property <length> pointer;
+    property <length> top: clamp(root.pointer - flick.content-y - root.grip, root.inset, root.inset + (root.count - 1) * root.pitch);
+
+    function follow() {
+        Pins.move(root.held, round((root.top - root.inset) / root.pitch));
+    }
+    function let-go() {
+        root.held = -1;
+        Pins.holding = false;
+        Pins.settle();
+    }
+    function reveal(slot: int) {
+        flick.content-y = clamp(flick.content-y, min(0px, flick.height - root.inset - (slot + 1) * root.pitch), -slot * root.pitch);
+    }
+
+    public function rewind() {
+        flick.content-y = 0px;
+        root.held = -1;
+        root.uppermost = -1;
+        root.kept = 0;
+        Pins.holding = false;
+    }
+
+    // One left behind with a row in hand has no hand on it when it comes back.
+    property <bool> arranging: Pins.arranging;
+    changed arranging => {
+        if !self.arranging {
+            root.rewind();
+        }
+    }
+
+    // Past either edge, the further the pointer goes the faster the list follows it.
+    property <length> push: root.held < 0 ? 0px
+        : root.pointer < 30px ? root.pointer - 30px
+        : root.pointer > flick.height - 30px ? root.pointer - flick.height + 30px : 0px;
+    Timer {
+        interval: 16ms;
+        running: (root.push < 0px && flick.content-y < 0px)
+            || (root.push > 0px && flick.content-y > flick.height - flick.content-height);
+        triggered => {
+            flick.content-y = clamp(flick.content-y - root.push / 5, flick.height - flick.content-height, 0px);
+            root.follow();
+        }
+    }
+
+    accessible-role: list;
+    accessible-label: "Pinned, in order";
+    accessible-item-count: root.count;
+
+    flick := Flickable {
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, root.needed);
+        for pin[index] in Pins.rows: row := ArrangeRow {
+            x: Space.md;
+            y: root.held == index ? root.top : root.inset + pin.slot * root.pitch;
+            z: root.uppermost == index ? 1 : 0;
+            width: flick.width - 2 * Space.md;
+            pin: pin;
+            count: root.count;
+            held: root.held == index;
+            called: Pins.wanted == pin.id;
+            animate y { duration: root.held == index || !Theme.motion ? 0ms : 190ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1); }
+            taken(grip) => {
+                root.grip = grip;
+                root.pointer = row.y + grip + flick.content-y;
+                root.held = index;
+                root.uppermost = index;
+                Pins.holding = true;
+            }
+            carried(at) => {
+                root.pointer = at + flick.content-y;
+                root.follow();
+            }
+            let-go => { root.let-go(); }
+            move-to(slot) => {
+                if slot >= 0 && slot < root.count && root.held < 0 {
+                    root.uppermost = index;
+                    Pins.move(index, slot);
+                    Pins.settle();
+                    root.reveal(slot);
+                }
+            }
+            go-to(slot) => {
+                Hands.on-keys = true;
+                Pins.call(clamp(slot, 0, root.count - 1));
+            }
+            // Letting go saves the order, and with it forgets what could have been put back.
+            remove => {
+                if root.held < 0 {
+                    // The keyboard goes along with whatever moves, and needs no room kept.
+                    if !Hands.on-keys {
+                        root.kept = max(root.kept, root.count);
+                    }
+                    Pins.remove(index);
+                }
+            }
+            answered => { Pins.wanted = ""; }
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        view: flick.height;
+        content: flick.content-height;
+        offset <=> flick.content-y;
+    }
+}

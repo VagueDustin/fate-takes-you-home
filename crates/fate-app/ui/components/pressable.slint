@@ -1,0 +1,96 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme } from "../theme.slint";
+
+/// How the window was last used, so that focus moved by the app shows a ring only to somebody who is
+/// using the keyboard.
+export global Hands {
+    in-out property <bool> on-keys;
+    // A slider has the pointer. What it came to is asked about, where it has to be, after that.
+    in-out property <bool> on-slider;
+    callback let-go();
+}
+
+/// What every control is built on: pointer, keyboard and focus in one place.
+///
+/// It fills its parent and draws nothing but the focus ring. The ring shows only for focus that
+/// arrived by keyboard; after a mouse press it would be noise.
+///
+/// It is a TouchArea rather than a component holding one, because a component with children takes
+/// their size, and one that draws nothing would be nothing across and could not be pressed.
+export component Pressable inherits TouchArea {
+    in property <length> radius: Theme.radius-md;
+    in property <bool> takes-focus: true;
+    out property <bool> hovered: root.has-hover && root.enabled;
+    out property <bool> down: (root.pressed || key-down) && root.enabled;
+    out property <bool> focused: scope.has-focus;
+    callback activated();
+    // A right click, or the Menu key or Shift and F10, which are the keyboard's.
+    callback context();
+    callback key(event: KeyEvent) -> EventResult;
+    key(event) => { reject }
+    private property <bool> key-down;
+    private property <bool> by-keyboard;
+
+    public function take-focus() {
+        scope.focus();
+    }
+
+    mouse-cursor: root.enabled ? pointer : default;
+    clicked => { root.activated(); }
+    pointer-event(event) => {
+        if event.kind == PointerEventKind.down {
+            Hands.on-keys = false;
+        }
+        if event.kind == PointerEventKind.up && event.button == PointerEventButton.right {
+            root.context();
+        }
+    }
+
+    scope := FocusScope {
+        enabled: root.enabled && root.takes-focus;
+        focus-on-click: false;
+        focus-gained(reason) => { root.by-keyboard = reason == FocusReason.tab-navigation || Hands.on-keys; }
+        focus-lost(reason) => { root.key-down = false; }
+        key-pressed(event) => {
+            root.by-keyboard = true;
+            Hands.on-keys = true;
+            Hands.on-slider = false;
+            if event.text == Key.Return || event.text == " " {
+                if !event.repeat {
+                    root.key-down = true;
+                }
+                return accept;
+            }
+            if root.key(event) == EventResult.accept {
+                return accept;
+            }
+            if event.text == Key.Menu || (event.text == Key.F10 && event.modifiers.shift) {
+                if !event.repeat {
+                    root.context();
+                }
+                return accept;
+            }
+            reject
+        }
+        key-released(event) => {
+            if root.key-down && (event.text == Key.Return || event.text == " ") {
+                root.key-down = false;
+                root.activated();
+                return accept;
+            }
+            reject
+        }
+    }
+
+    if scope.has-focus && root.by-keyboard: Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: root.radius + 3px;
+        border-width: 2px;
+        border-color: Theme.border-emphasis;
+    }
+}

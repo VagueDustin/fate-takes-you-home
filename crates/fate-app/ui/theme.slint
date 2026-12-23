@@ -1,0 +1,116 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import "../../../src/FateTakesYouHome/Assets/Fonts/Inter-Regular.ttf";
+import "../../../src/FateTakesYouHome/Assets/Fonts/Inter-Medium.ttf";
+import "../../../src/FateTakesYouHome/Assets/Fonts/Inter-SemiBold.ttf";
+import "../../../src/FateTakesYouHome/Assets/Fonts/Inter-Bold.ttf";
+import "../../../src/FateTakesYouHome/Assets/Fonts/Cinzel-Regular.ttf";
+import "../../../src/FateTakesYouHome/Assets/Fonts/Cinzel-Bold.ttf";
+
+// Everything here is written from Rust when a theme is applied, once per window, because a Slint
+// global belongs to the window that uses it. There are no colour literals in any .slint file: an
+// unset role shows as transparent, which is easier to notice than a plausible default.
+export global Theme {
+    in property <bool> dark: true;
+
+    in property <color> surface-base;
+    in property <color> surface-raised;
+    in property <color> surface-overlay;
+    in property <color> surface-sunken;
+    in property <color> surface-highest;
+    in property <color> border-subtle;
+    in property <color> border-default;
+    in property <color> border-emphasis;
+    in property <color> text-primary;
+    in property <color> text-muted;
+    in property <color> text-faint;
+    in property <color> text-inverse;
+    in property <color> text-accent;
+    in property <color> accent;
+    in property <color> accent-hover;
+    in property <color> accent-pressed;
+    in property <color> accent-subtle;
+    in property <color> accent-glow;
+    in property <color> success;
+    in property <color> warning;
+    in property <color> danger;
+    in property <color> info;
+    in property <color> shadow;
+    in property <color> highlight;
+
+    in property <string> font-display: "Cinzel";
+    in property <string> font-body: "Inter";
+    in property <string> font-mono: "Consolas";
+    in property <float> tracking-wordmark: 0.14;
+    in property <float> tracking-label: 0.34;
+    in property <float> tracking-display: 0.02;
+    in property <length> size-caption: 11px;
+    in property <length> size-body: 13px;
+    in property <length> size-subtitle: 15px;
+    in property <length> size-title: 20px;
+    in property <length> size-display: 28px;
+
+    in property <length> radius-sm: 6px;
+    in property <length> radius-md: 10px;
+    in property <length> radius-lg: 16px;
+    in property <length> radius-button: 10px;
+    in property <length> stroke: 1px;
+    in property <length> flyout-radius: 12px;
+    in property <length> flyout-width: 368px;
+    in property <length> flyout-max-height: 620px;
+
+    // Zero when motion is off, so nothing that uses them needs to ask.
+    in property <duration> hover: 120ms;
+    in property <duration> press: 70ms;
+    in property <duration> page: 240ms;
+    in property <duration> flyout-open: 220ms;
+    in property <duration> flyout-close: 140ms;
+    in property <duration> stagger: 24ms;
+    in property <int> stagger-max: 12;
+    in property <length> flyout-travel: 14px;
+    in property <float> flyout-scale-from: 0.97;
+    in property <bool> motion: true;
+
+    // An ordinary button, in the style the theme asks for. One that is filled is the same in all.
+    in property <color> button-face;
+    in property <color> button-face-hover;
+    in property <color> button-edge;
+    in property <color> button-edge-hover;
+    // The lit top edge of an engraved one, and the halo of a glowing one.
+    in property <color> button-lit;
+    in property <bool> button-halo;
+    in property <bool> lit-edges;
+    in property <bool> gilded-titles;
+    // Added to the height of a row in the panel.
+    in property <length> row-room;
+
+    in property <float> press-scale: 0.985;
+    in property <bool> active-glow: true;
+    in property <bool> sky: true;
+    in property <image> sky-image;
+    in property <length> shadow-blur: 34px;
+    in property <length> shadow-depth: 10px;
+
+    // Slint compiles cubic-bezier() with literal numbers only, and a theme sets its curves in a
+    // file. So the animation runs linearly and the curve is applied to its progress in Rust.
+    pure callback ease(float) -> float;
+    pure callback spring(float) -> float;
+    ease(t) => { t }
+    spring(t) => { t }
+}
+
+// Fixed measurements. Four-pixel steps, so that everything lines up with everything else.
+export global Space {
+    out property <length> xs: 4px;
+    out property <length> sm: 8px;
+    out property <length> md: 12px;
+    out property <length> lg: 16px;
+    out property <length> xl: 24px;
+    out property <length> xxl: 32px;
+    out property <length> control: 36px;
+    out property <length> field: 40px;
+    out property <length> titlebar: 46px;
+    out property <length> rail: 216px;
+    out property <length> page-max: 1080px;
+}

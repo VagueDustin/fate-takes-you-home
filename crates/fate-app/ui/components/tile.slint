@@ -1,0 +1,225 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Pressable } from "pressable.slint";
+import { Glyph, Icons, Gesture } from "glyph.slint";
+import { BodyText, Strong, Caption } from "type.slint";
+import { Slider, IconButton } from "controls.slint";
+
+export struct TileData {
+    id: string,
+    name: string,
+    // The room, or the kind of thing it is when it has no room.
+    place: string,
+    state: string,
+    glyph: string,
+    on: bool,
+    unavailable: bool,
+    busy: bool,
+    // False for a sensor: it shows a state and has nothing to press.
+    interactive: bool,
+    // Fired rather than switched, so it has no on and off to show.
+    momentary: bool,
+    slider: bool,
+    level: float,
+    level-name: string,
+    pinned: bool,
+    error: string,
+    // What pressing it does now, for example "Turn off" or "Lock".
+    verb: string,
+    // Whether the details sheet has anything to add to the tile.
+    more: bool,
+}
+
+/// One device. The same tile everywhere, so a lamp in the tray panel and the same lamp on the
+/// home page are recognisably one thing.
+///
+/// Gold arrives on the icon and the slider only, never on the whole card: a wall of lit tiles
+/// should still be readable.
+export component Tile {
+    in property <TileData> data;
+    in property <int> order;
+    // Off where a list builds tiles as it scrolls, which would have them arriving forever.
+    in property <bool> arriving: true;
+    // Shows the pin beside the menu, where choosing what to pin is the point of the page.
+    in property <bool> pinnable;
+    // On show only, while the grid it is on is being arranged.
+    in property <bool> inert;
+    callback tapped();
+    callback dragged(float);
+    callback details();
+    callback pin();
+    // The keyboard arrived somewhere on the tile, which a list may have to scroll to.
+    callback reached();
+
+    property <bool> live: root.data.on && !root.data.unavailable;
+
+    // Tiles arrive one after another, each rising a little. Past the theme's limit they come
+    // together, so a long list is never slow to appear.
+    property <float> entry: 0;
+    animate entry { duration: Theme.motion ? 320ms : 0ms; delay: Theme.stagger * min(root.order, Theme.stagger-max); easing: linear; }
+    property <float> here: root.arriving ? root.entry : 1;
+    property <float> risen: Theme.ease(root.here);
+    init => { root.entry = 1; }
+
+    gesture := Gesture { subject: root.live; near: press.hovered; owner: root.data.id; }
+
+    // Where the theme's room for a row counts. A page that lines tiles up sets a height of its own.
+    height: (root.data.slider ? 84px : 64px) + Theme.row-room;
+    min-width: 200px;
+    horizontal-stretch: 1;
+    opacity: root.here;
+    // Fades what is on the card and not the card, or the stars would show through it.
+    property <float> presence: root.data.unavailable ? 0.5 : 1;
+    accessible-role: button;
+    accessible-label: root.data.name;
+    accessible-description: root.data.place + ", " + root.data.state;
+    accessible-enabled: root.data.interactive && !root.data.unavailable && !root.inert;
+    accessible-checkable: root.data.interactive && !root.data.momentary;
+    accessible-checked: root.data.on;
+    accessible-action-default => {
+        if !root.inert {
+            root.tapped();
+        }
+    }
+
+    plate := Rectangle {
+        y: (1 - root.risen) * 10px;
+        border-radius: Theme.radius-md + 2px;
+        background: root.data.unavailable ? Theme.surface-raised : press.hovered ? Theme.surface-highest : Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: root.data.error != "" ? Theme.danger.with-alpha(0.7)
+            : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+        inner-shadow-offset-y: 1px;
+        inner-shadow-blur: 0px;
+        inner-shadow-color: Theme.highlight;
+        transform-scale: press.down ? Theme.press-scale : 1;
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+        animate transform-scale { duration: Theme.press; easing: ease-out; }
+
+        press := Pressable {
+            enabled: root.data.interactive && !root.data.unavailable && !root.inert;
+            radius: Theme.radius-md + 2px;
+            activated => { root.tapped(); }
+            context => { root.details(); }
+            key(event) => {
+                // From here in steps worth feeling. On the slider itself they are one at a time.
+                if root.data.slider && (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                    root.dragged(max(0, root.data.level - 5));
+                    return accept;
+                }
+                if root.data.slider && (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                    root.dragged(min(100, root.data.level + 5));
+                    return accept;
+                }
+                reject
+            }
+            changed focused => {
+                if self.focused {
+                    root.reached();
+                }
+            }
+        }
+
+        well := Rectangle {
+            x: Space.md;
+            // Higher on the short rows of an arranged panel, where the slider needs the room, and
+            // further down where the theme asks for tall ones.
+            y: !root.data.slider ? (parent.height - self.height) / 2
+                : root.height < 84px ? max(6px, root.height - 72px) : min(20px, 12px + (root.height - 84px) / 2);
+            width: 38px;
+            height: 38px;
+            border-radius: 19px;
+            opacity: root.presence;
+            background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55);
+            border-width: Theme.stroke;
+            border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default;
+            drop-shadow-blur: 16px;
+            drop-shadow-color: root.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
+            animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
+            Glyph {
+                size: 20px;
+                commands: root.data.glyph;
+                colour: root.live ? Theme.text-accent : Theme.text-muted;
+                at: gesture.at;
+                vigour: gesture.vigour;
+            }
+        }
+
+        VerticalLayout {
+            x: well.x + well.width + Space.md;
+            y: well.y + (well.height - self.height) / 2;
+            width: parent.width - self.x - (trailing.width + Space.md);
+            height: self.preferred-height;
+            spacing: 2px;
+            opacity: root.presence;
+            Strong { text: root.data.name; overflow: elide; }
+            Caption {
+                text: root.data.error != "" ? root.data.error : root.data.state;
+                color: root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted;
+                font-size: Theme.size-caption + 1px;
+                overflow: elide;
+            }
+        }
+
+        trailing := HorizontalLayout {
+            x: parent.width - self.width - 10px;
+            y: well.y + (well.height - self.height) / 2;
+            width: self.preferred-width;
+            height: 30px;
+            if root.data.busy: Rectangle {
+                width: 30px;
+                Rectangle {
+                    width: 8px;
+                    height: 8px;
+                    border-radius: 4px;
+                    background: Theme.info;
+                }
+            }
+            if root.pinnable: IconButton {
+                size: 30px;
+                glyph-size: 17px;
+                icon: Icons.pin;
+                active: root.data.pinned;
+                label: (root.data.pinned ? "Unpin " : "Pin ") + root.data.name;
+                opacity: root.data.pinned || press.hovered || self.hovered ? 1 : 0.55;
+                clicked => { root.pin(); }
+                changed focused => {
+                    if self.focused {
+                        root.reached();
+                    }
+                }
+            }
+            if root.data.more && !root.data.unavailable && !root.inert: IconButton {
+                size: 30px;
+                icon: Icons.more;
+                label: "More controls for " + root.data.name;
+                opacity: press.hovered || self.hovered ? 1 : 0.55;
+                clicked => { root.details(); }
+                changed focused => {
+                    if self.focused {
+                        root.reached();
+                    }
+                }
+            }
+        }
+
+        if root.data.slider: Slider {
+            x: Space.md;
+            y: parent.height - self.height - 8px;
+            width: parent.width - 2 * Space.md;
+            enabled: !root.data.unavailable && !root.inert;
+            live: root.live;
+            value: root.data.level;
+            label: root.data.name + " " + root.data.level-name;
+            value-text: round(root.data.level) + "%";
+            moved(value) => { root.dragged(value); }
+            changed focused => {
+                if self.focused {
+                    root.reached();
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,269 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App, Details, House, ControlData, ControlKind } from "../state.slint";
+import { Icons, Glyph } from "../components/glyph.slint";
+import { SectionTitle, Strong, Caption, Muted, BodyText } from "../components/type.slint";
+import { Button, ButtonKind, IconButton, Slider, Segmented, Select } from "../components/controls.slint";
+import { Pressable } from "../components/pressable.slint";
+import { PinCard } from "../components/pin-card.slint";
+import { Scroller } from "../components/scroller.slint";
+
+component Swatch {
+    in property <color> colour;
+    in property <string> label;
+    callback chosen();
+    width: 32px;
+    height: 32px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.chosen(); }
+    Rectangle {
+        border-radius: 16px;
+        background: root.colour;
+        border-width: 2px;
+        border-color: press.hovered ? Theme.text-primary : Theme.border-default;
+        transform-scale: press.down ? 0.92 : 1;
+        animate border-color, transform-scale { duration: Theme.hover; easing: ease-out; }
+    }
+    press := Pressable { radius: 16px; activated => { root.chosen(); } }
+}
+
+component Control {
+    in property <ControlData> control;
+    VerticalLayout {
+        spacing: Space.sm;
+        HorizontalLayout {
+            Strong { horizontal-stretch: 1; text: root.control.label; }
+            Muted { text: root.control.text; }
+        }
+        if root.control.kind == ControlKind.slider: Slider {
+            label: root.control.label;
+            value-text: root.control.text;
+            value: root.control.value;
+            minimum: root.control.minimum;
+            maximum: root.control.maximum;
+            step: root.control.step;
+            thickness: 6px;
+            track-fill: root.control.warm-to-cool
+                ? @linear-gradient(90deg, Details.warm 0%, Details.neutral 55%, Details.cool 100%) : Theme.text-muted.with-alpha(0.22);
+            fill: root.control.warm-to-cool ? transparent : Theme.accent;
+            moved(value) => { Details.set-value(root.control.id, value); }
+        }
+        if root.control.kind == ControlKind.choice && root.control.options.length <= 4: Segmented {
+            label: root.control.label;
+            options: root.control.options;
+            current: root.control.current;
+            chosen(index) => { Details.choose(root.control.id, index); }
+        }
+        if root.control.kind == ControlKind.choice && root.control.options.length > 4: Select {
+            label: root.control.label;
+            options: root.control.options;
+            current: root.control.current;
+            chosen(index) => { Details.choose(root.control.id, index); }
+        }
+        if root.control.kind == ControlKind.stepper: HorizontalLayout {
+            spacing: Space.sm;
+            alignment: start;
+            IconButton {
+                size: 36px;
+                icon: Icons.minus;
+                label: "Lower " + root.control.label;
+                enabled: root.control.value > root.control.minimum;
+                clicked => { Details.set-value(root.control.id, max(root.control.minimum, root.control.value - root.control.step)); }
+            }
+            Rectangle {
+                width: 96px;
+                border-radius: Theme.radius-md;
+                background: Theme.surface-sunken;
+                BodyText { text: root.control.text; font-size: Theme.size-subtitle; font-weight: 600; }
+            }
+            IconButton {
+                size: 36px;
+                icon: Icons.plus;
+                label: "Raise " + root.control.label;
+                enabled: root.control.value < root.control.maximum;
+                clicked => { Details.set-value(root.control.id, min(root.control.maximum, root.control.value + root.control.step)); }
+            }
+        }
+        if root.control.kind == ControlKind.actions: Rectangle {
+            property <int> columns: min(root.control.wide ? 2 : 3, max(1, root.control.actions.length));
+            property <length> cell: (self.width - (self.columns - 1) * Space.sm) / self.columns;
+            height: ceil(root.control.actions.length / self.columns) * (Space.control + Space.sm) - Space.sm;
+            for action[index] in root.control.actions: Button {
+                x: mod(index, parent.columns) * (parent.cell + Space.sm);
+                y: floor(index / parent.columns) * (Space.control + Space.sm);
+                width: parent.cell;
+                text: action.label;
+                enabled: action.enabled;
+                clicked => { Details.act(action.id); }
+            }
+        }
+        if root.control.kind == ControlKind.swatches: HorizontalLayout {
+            alignment: space-between;
+            for swatch in root.control.swatches: Swatch {
+                colour: swatch.colour;
+                label: swatch.label;
+                chosen => { Details.act(swatch.id); }
+            }
+        }
+    }
+}
+
+/// The last day of a sensor.
+component Graph {
+    VerticalLayout {
+        spacing: Space.sm;
+        HorizontalLayout {
+            Strong { horizontal-stretch: 1; text: "Last 24 hours"; }
+            Muted { text: Details.graph-range; }
+        }
+        Rectangle {
+            height: 96px;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-sunken;
+            clip: true;
+            accessible-role: image;
+            accessible-label: "Readings over the last 24 hours, " + Details.graph-range;
+            Path {
+                y: 12px;
+                height: parent.height - 12px;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                fill: @linear-gradient(180deg, Theme.accent.with-alpha(0.28) 0%, Theme.accent.with-alpha(0) 100%);
+                commands: Details.graph-area;
+                fit: fill;
+            }
+            Path {
+                y: 12px;
+                height: parent.height - 12px;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Theme.accent;
+                stroke-width: 1.8px;
+                stroke-line-join: round;
+                stroke-line-cap: round;
+                commands: Details.graph;
+                fit: fill;
+            }
+        }
+    }
+}
+
+/// Everything one device can do, in a sheet from the right.
+export component DetailsSheet {
+    property <float> t: Details.open ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    property <float> risen: Theme.ease(root.t);
+    visible: root.t > 0;
+
+    public function take-focus() {
+        close.take-focus();
+    }
+
+    Rectangle {
+        background: Theme.surface-sunken;
+        opacity: root.t * 0.55;
+    }
+    TouchArea {
+        enabled: Details.open;
+        clicked => { Details.close(); }
+        scroll-event(event) => { accept }
+    }
+
+    sheet := Rectangle {
+        x: root.width - (self.width + Space.md) * root.risen;
+        y: Space.titlebar;
+        width: min(360px, root.width - 2 * Space.md);
+        height: root.height - self.y - Space.md;
+        border-radius: Theme.radius-lg;
+        background: Theme.surface-raised;
+        border-width: Theme.stroke;
+        border-color: Theme.accent.with-alpha(0.26);
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-depth;
+        drop-shadow-color: Theme.shadow;
+        inner-shadow-offset-y: 1px;
+        inner-shadow-blur: 0px;
+        inner-shadow-color: Theme.highlight;
+        accessible-role: groupbox;
+        accessible-label: Details.tile.name;
+        TouchArea { }
+
+        // Tab goes round inside the sheet: past either end it comes back to Close.
+        FocusScope {
+            width: 1px;
+            height: 1px;
+            enabled: Details.open;
+            focus-on-click: false;
+            focus-gained(reason) => { close.take-focus(); }
+        }
+
+        VerticalLayout {
+            padding: 20px;
+            padding-bottom: Space.sm;
+            spacing: Space.lg;
+            HorizontalLayout {
+                spacing: Space.md;
+                well := Rectangle {
+                    property <bool> live: Details.tile.on && !Details.tile.unavailable;
+                    width: 48px;
+                    height: 48px;
+                    border-radius: 24px;
+                    background: self.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken;
+                    border-width: Theme.stroke;
+                    border-color: self.live ? Theme.accent.with-alpha(0.65) : Theme.border-default;
+                    drop-shadow-blur: 20px;
+                    drop-shadow-color: self.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
+                    animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
+                    Glyph { size: 24px; commands: Details.tile.glyph; colour: well.live ? Theme.text-accent : Theme.text-muted; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    spacing: 2px;
+                    SectionTitle { text: Details.tile.name; overflow: elide; }
+                    Muted { text: Details.tile.place + " · " + Details.tile.state; overflow: elide; }
+                }
+                VerticalLayout {
+                    alignment: start;
+                    close := IconButton { icon: Icons.close; label: "Close"; clicked => { Details.close(); } }
+                }
+            }
+            if Details.tile.interactive: Button {
+                kind: Details.tile.on || Details.tile.momentary ? ButtonKind.secondary : ButtonKind.primary;
+                icon: Details.tile.momentary ? "" : Icons.power;
+                enabled: !Details.tile.unavailable;
+                text: Details.tile.verb;
+                clicked => { House.tap(Details.tile.id); }
+            }
+            all := Scroller {
+                // The card has just opened, below what can be seen if there is much above it.
+                property <bool> card-opened;
+                gap: 20px;
+                bleed: 6px;
+                bar-out: 14px;
+                changed needed => {
+                    if self.card-opened {
+                        self.card-opened = false;
+                        self.offset = min(0px, self.height - self.needed);
+                    }
+                }
+                if Details.graph != "": Graph { }
+                for control in Details.controls: Control { control: control; }
+                PinCard { opened => { all.card-opened = true; } }
+                Caption { text: Details.tile.id; color: Theme.text-faint; wrap: char-wrap; }
+            }
+        }
+
+        FocusScope {
+            x: 1px;
+            width: 1px;
+            height: 1px;
+            enabled: Details.open;
+            focus-on-click: false;
+            focus-gained(reason) => { close.take-focus(); }
+        }
+    }
+}

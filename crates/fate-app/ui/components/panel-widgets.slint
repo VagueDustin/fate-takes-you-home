@@ -1,0 +1,36 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { WidgetCanvas } from "canvas.slint";
+import { ScrollBar } from "scroller.slint";
+
+/// The tray panel's widgets, in place of its list of pins.
+export component PanelWidgets {
+    in property <bool> open;
+    // It starts at the top each time, wherever it was left.
+    changed open => {
+        if self.open {
+            flick.content-y = 0px;
+        }
+    }
+    flick := Flickable {
+        width: 100%;
+        height: 100%;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: canvas.height + 4px + Space.sm;
+        canvas := WidgetCanvas {
+            x: Space.md;
+            y: 4px;
+            width: flick.width - 2 * Space.md;
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        view: flick.height;
+        content: flick.content-height;
+        offset <=> flick.content-y;
+    }
+}

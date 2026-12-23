@@ -1,0 +1,21 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// What is wrong for as long as it is wrong, for the strips above the pages. Something that has
+/// merely happened is a toast.
+export global Notices {
+    // There has been no house for longer than an ordinary reconnect takes.
+    in property <bool> cut-off;
+    // It will not be tried again without somebody doing something.
+    in property <bool> refused;
+    in property <string> outage;
+    in property <string> outage-reason;
+    callback reconnect();
+
+    // The settings file is not as it should be.
+    in property <bool> unsaved;
+    in property <string> file;
+    in property <string> file-reason;
+    in property <bool> can-save-again;
+    callback save-again();
+}

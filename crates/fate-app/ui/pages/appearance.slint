@@ -1,0 +1,173 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Appearance, ThemeCard } from "../state.slint";
+import { Icons, Glyph } from "../components/glyph.slint";
+import { PageHeading, SectionTitle, Strong, Caption, Muted } from "../components/type.slint";
+import { Button, Card, SettingRow, Switch } from "../components/controls.slint";
+import { Pressable } from "../components/pressable.slint";
+import { Scroller } from "../components/scroller.slint";
+import { ThemeTools } from "../state/theme-tools.slint";
+import { ChosenTheme, DropHint } from "appearance/chosen.slint";
+import { FontRows } from "appearance/fonts.slint";
+import { ThemeEditor } from "appearance/editor.slint";
+
+/// A theme, shown as a small piece of the app wearing it.
+component ThemeSwatch {
+    in property <ThemeCard> theme;
+    in property <bool> current;
+    callback chosen();
+    accessible-role: radio-button;
+    accessible-label: root.theme.name;
+    accessible-description: root.theme.problem != "" ? root.theme.detail + " Needs attention: " + root.theme.problem : root.theme.detail;
+    accessible-checkable: true;
+    accessible-checked: root.current;
+    accessible-action-default => { root.chosen(); }
+
+    Rectangle {
+        border-radius: Theme.radius-md + 2px;
+        background: press.hovered ? Theme.surface-highest : Theme.surface-raised;
+        border-width: root.current ? 2px : Theme.stroke;
+        border-color: root.current ? Theme.accent
+            : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+
+        Rectangle {
+            x: 8px;
+            y: 8px;
+            width: parent.width - 16px;
+            height: 78px;
+            border-radius: Theme.radius-md - 2px;
+            background: root.theme.base;
+            clip: true;
+            Rectangle {
+                x: 12px;
+                y: 14px;
+                width: parent.width - 24px;
+                height: 32px;
+                border-radius: min(root.theme.radius, 14px);
+                background: root.theme.overlay;
+                border-width: 1px;
+                border-color: root.theme.border;
+                Rectangle { x: 9px; width: 14px; height: 14px; border-radius: 7px; background: root.theme.accent; }
+                Rectangle { x: 32px; y: 9px; width: min(64px, parent.width * 0.4); height: 5px; border-radius: 2.5px; background: root.theme.ink; }
+                Rectangle { x: 32px; y: 18px; width: min(40px, parent.width * 0.26); height: 4px; border-radius: 2px; background: root.theme.muted; }
+            }
+            Rectangle { x: 12px; y: 58px; width: parent.width - 24px; height: 4px; border-radius: 2px; background: root.theme.raised; }
+            Rectangle { x: 12px; y: 58px; width: (parent.width - 24px) * 0.62; height: 4px; border-radius: 2px; background: root.theme.accent; }
+        }
+        HorizontalLayout {
+            x: 0px;
+            y: 86px;
+            height: parent.height - self.y;
+            padding-left: Space.md;
+            padding-right: Space.md;
+            spacing: Space.sm;
+            Strong { horizontal-stretch: 1; text: root.theme.name; overflow: elide; vertical-alignment: center; }
+            if root.theme.problem != "": VerticalLayout {
+                alignment: center;
+                Glyph { size: 16px; commands: Icons.warning; colour: Theme.warning; }
+            }
+            if root.current: VerticalLayout {
+                alignment: center;
+                Glyph { size: 16px; commands: Icons.check; colour: Theme.text-accent; }
+            }
+        }
+    }
+    press := Pressable { radius: Theme.radius-md + 2px; activated => { root.chosen(); } }
+}
+
+export component AppearancePage {
+    /// Puts the keyboard in the editor. Rust calls for it once that is on screen.
+    public function take-focus() {
+        editor.take-focus();
+    }
+
+    Scroller {
+        visible: !ThemeTools.editing;
+        width: 100%;
+        height: 100%;
+        inset: Space.xl;
+        gap: Space.xl;
+        PageHeading { title: "Appearance"; detail: "Pick a theme and everything repaints, the tray panel included."; }
+
+        ChosenTheme { }
+        VerticalLayout {
+            spacing: Space.md;
+            HorizontalLayout {
+                spacing: Space.sm;
+                SectionTitle { horizontal-stretch: 1; text: "Themes"; vertical-alignment: center; }
+                Button { text: "Import"; clicked => { ThemeTools.import(); } }
+                Button { text: "Reload"; clicked => { Appearance.reload(); } }
+                Button { text: "Open themes folder"; clicked => { Appearance.open-folder(); } }
+            }
+            grid := Rectangle {
+                property <int> columns: max(1, floor((self.width + Space.md) / (188px + Space.md)));
+                property <length> cell: (self.width - (self.columns - 1) * Space.md) / self.columns;
+                height: ceil(Appearance.themes.length / self.columns) * (124px + Space.md) - Space.md;
+                accessible-role: radio-group;
+                accessible-label: "Theme";
+                for item[index] in Appearance.themes: ThemeSwatch {
+                    x: mod(index, grid.columns) * (grid.cell + Space.md);
+                    y: floor(index / grid.columns) * (124px + Space.md);
+                    width: grid.cell;
+                    height: 124px;
+                    theme: item;
+                    current: index == Appearance.current;
+                    chosen => { Appearance.choose(index); }
+                }
+            }
+            if Appearance.problems.length > 0: Card {
+                title: "Themes that need attention";
+                gap: Space.sm;
+                for problem in Appearance.problems: HorizontalLayout {
+                    spacing: Space.sm;
+                    VerticalLayout {
+                        alignment: start;
+                        padding-top: 2px;
+                        Glyph { size: 16px; commands: Icons.warning; colour: Theme.warning; }
+                    }
+                    Muted { horizontal-stretch: 1; text: problem; wrap: word-wrap; }
+                }
+            }
+            Muted {
+                wrap: word-wrap;
+                text: "A theme file only says what it changes and inherits the rest. Save one in the themes folder and it appears here within a second; edit it and the app repaints as you save.";
+            }
+        }
+
+        Card {
+            title: "Your typefaces";
+            detail: "They win over every theme. Leave one alone and the theme decides.";
+            gap: Space.sm;
+            FontRows { slots: ThemeTools.own-fonts; first: 0; back-to: "the theme's own"; }
+        }
+
+        Card {
+            title: "Motion";
+            gap: Space.xs;
+            SettingRow {
+                last: true;
+                title: "Animations";
+                detail: Appearance.system-reduced ? "Windows is set to show fewer animations, so they stay off here too."
+                    : "Whatever the theme asks for. Off means everything changes at once.";
+                Switch {
+                    label: "Animations";
+                    enabled: !Appearance.system-reduced;
+                    checked: Appearance.animations && !Appearance.system-reduced;
+                    toggled(on) => { Appearance.set-animations(on); }
+                }
+            }
+        }
+    }
+
+    // Kept rather than made when wanted, because the keyboard has to be able to go to it.
+    editor := ThemeEditor {
+        visible: ThemeTools.editing;
+        width: 100%;
+        height: 100%;
+        live: ThemeTools.live;
+    }
+    DropHint { width: 100%; height: 100%; }
+}

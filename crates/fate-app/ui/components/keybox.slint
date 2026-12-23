@@ -1,0 +1,174 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Pressable } from "pressable.slint";
+import { Glyph, Icons } from "glyph.slint";
+import { BodyText, Caption } from "type.slint";
+import { IconButton } from "controls.slint";
+
+/// One key, drawn as one.
+export component KeyCap {
+    in property <string> text;
+    in property <bool> live;
+    height: 24px;
+    min-width: 24px;
+    horizontal-stretch: 0;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: root.live ? Theme.accent-subtle : Theme.surface-highest;
+        border-width: Theme.stroke;
+        border-color: root.live ? Theme.accent.with-alpha(0.55) : Theme.border-default;
+        inner-shadow-offset-y: 1px;
+        inner-shadow-blur: 0px;
+        inner-shadow-color: Theme.highlight;
+    }
+    HorizontalLayout {
+        padding-left: 7px;
+        padding-right: 7px;
+        Caption {
+            text: root.text;
+            font-weight: 600;
+            color: root.live ? Theme.text-accent : Theme.text-primary;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
+
+/// Shows a shortcut's keys, and records new ones when it is pressed.
+///
+/// While it records, the keys go to Rust before this window sees them. All it does itself is say when
+/// the keyboard has left it.
+export component KeyBox {
+    // What the shortcut does.
+    in property <string> label;
+    in property <[string]> keys;
+    in property <string> spoken;
+    in property <bool> recording;
+    in property <[string]> held;
+    in property <bool> trouble;
+    callback record();
+    callback stop();
+    callback clear();
+    out property <bool> focused: press.focused || forget.focused;
+    property <bool> has-keys: root.keys.length > 0;
+
+    height: Space.field;
+    min-width: 188px;
+    horizontal-stretch: 0;
+    accessible-role: button;
+    accessible-label: root.recording ? "Press the keys for " + root.label + ". Escape leaves them as they were."
+        : root.has-keys ? root.label + ", " + root.spoken + ". Press to change the keys."
+        : root.label + ", no keys. Press to set them.";
+    accessible-action-default => { press.activated(); }
+
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: root.recording ? Theme.accent-subtle : Theme.surface-sunken;
+        border-width: Theme.stroke;
+        border-color: root.recording ? Theme.border-emphasis
+            : root.trouble ? Theme.warning.with-alpha(0.7)
+            : press.hovered ? Theme.border-emphasis.with-alpha(0.5) : Theme.border-default;
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+    }
+    press := Pressable {
+        activated => {
+            if root.recording {
+                root.stop();
+            } else {
+                press.take-focus();
+                root.record();
+            }
+        }
+        changed focused => {
+            if !self.focused && root.recording {
+                root.stop();
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Space.sm;
+        padding-right: root.has-keys && !root.recording ? 6px : Space.md;
+        spacing: 5px;
+        if root.recording: held := HorizontalLayout {
+            spacing: 5px;
+            for key in root.held: VerticalLayout {
+                alignment: center;
+                KeyCap { text: key; live: true; }
+            }
+            BodyText {
+                text: root.held.length > 0 ? "and a key" : " Press the keys";
+                color: Theme.text-accent;
+                vertical-alignment: center;
+            }
+        }
+        if !root.recording && !root.has-keys: HorizontalLayout {
+            spacing: 6px;
+            padding-left: Space.xs;
+            VerticalLayout {
+                alignment: center;
+                Glyph { size: 14px; commands: Icons.plus; colour: press.hovered ? Theme.text-accent : Theme.text-muted; }
+            }
+            BodyText {
+                text: "Set keys";
+                color: press.hovered ? Theme.text-primary : Theme.text-muted;
+                vertical-alignment: center;
+            }
+        }
+        if !root.recording: HorizontalLayout {
+            spacing: 5px;
+            for key in root.keys: VerticalLayout {
+                alignment: center;
+                KeyCap { text: key; }
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            // Kept when there is nothing to clear, so that pressing it does not take the keyboard
+            // away with it.
+            forget := IconButton {
+                visible: root.has-keys && !root.recording;
+                enabled: root.has-keys && !root.recording;
+                size: 28px;
+                glyph-size: 14px;
+                icon: Icons.close;
+                label: "Clear the keys for " + root.label;
+                clicked => {
+                    if forget.focused {
+                        press.take-focus();
+                    }
+                    root.clear();
+                }
+            }
+        }
+    }
+}
+
+/// Something the user should know about the thing above it. The words are never in the colour of
+/// the warning, which is too pale to read on a light theme.
+export component Remark {
+    in property <string> text;
+    in property <bool> warning: true;
+    HorizontalLayout {
+        spacing: 6px;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 1px;
+            Glyph {
+                size: 14px;
+                commands: root.warning ? Icons.warning : Icons.check;
+                colour: root.warning ? Theme.warning : Theme.text-muted;
+            }
+        }
+        Caption {
+            horizontal-stretch: 1;
+            text: root.text;
+            font-size: Theme.size-caption + 1px;
+            color: root.warning ? Theme.text-primary : Theme.text-muted;
+            wrap: word-wrap;
+            accessible-live-region: polite;
+        }
+    }
+}

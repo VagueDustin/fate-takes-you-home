@@ -1,0 +1,145 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Toasts, Confirm } from "../state.slint";
+import { Glyph, Icons } from "glyph.slint";
+import { Hands } from "pressable.slint";
+import { Strong, Muted, Caption } from "type.slint";
+import { Button, ButtonKind, IconButton } from "controls.slint";
+
+/// One message at a time, bottom right. It never takes the keyboard. Rust decides how long it
+/// stays; a failure stays until it is closed.
+export component ToastHost {
+    // It was dismissed from the keyboard, which now needs somewhere to go.
+    callback left();
+    property <float> t: Toasts.showing ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    property <float> risen: Toasts.showing ? Theme.spring(root.t) : Theme.ease(root.t);
+    toast := Rectangle {
+        visible: root.t > 0;
+        x: root.width - self.width - Space.xl;
+        y: root.height - (self.height + Space.xl) * root.risen;
+        width: 340px;
+        height: max(56px, words.preferred-height);
+        opacity: root.t;
+        border-radius: Theme.radius-md;
+        background: Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: Toasts.current.failed ? Theme.danger.with-alpha(0.6) : Theme.accent.with-alpha(0.35);
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-depth;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: groupbox;
+        accessible-label: Toasts.current.text + " " + Toasts.current.detail;
+        accessible-live-region: polite;
+        TouchArea { }
+        words := HorizontalLayout {
+            padding: Space.md;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                Glyph {
+                    size: 18px;
+                    commands: Toasts.current.failed ? Icons.warning : Icons.check;
+                    colour: Toasts.current.failed ? Theme.danger : Theme.success;
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Strong { text: Toasts.current.text; wrap: word-wrap; }
+                if Toasts.current.detail != "": Muted { text: Toasts.current.detail; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                dismiss := IconButton {
+                    size: 28px;
+                    glyph-size: 15px;
+                    icon: Icons.close;
+                    label: "Dismiss";
+                    clicked => {
+                        if dismiss.focused {
+                            root.left();
+                        }
+                        Toasts.close();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Asks before something that should not happen by accident. The safe answer comes first and is
+/// the one Escape and a press outside give.
+export component ConfirmDialog {
+    in property <length> corner: 0px;
+
+    /// The keyboard starts on the safe answer.
+    public function take-focus() {
+        cancel.take-focus();
+    }
+
+    /// Tab goes between the answers and nowhere else while the question stands.
+    public function next(back: bool) {
+        Hands.on-keys = true;
+        if Confirm.other != "" && (back ? action.focused : cancel.focused) {
+            other.take-focus();
+        } else if back ? cancel.focused : (cancel.focused || other.focused) {
+            action.take-focus();
+        } else {
+            cancel.take-focus();
+        }
+    }
+
+    property <float> t: Confirm.open ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    property <float> risen: Theme.ease(root.t);
+    visible: root.t > 0;
+    Rectangle { background: Theme.surface-base; opacity: root.t * 0.7; border-radius: root.corner; }
+    TouchArea {
+        enabled: Confirm.open;
+        clicked => { Confirm.answer(false); }
+        scroll-event(event) => { accept }
+    }
+    Rectangle {
+        width: min(420px, root.width - 2 * Space.lg);
+        height: content.preferred-height;
+        opacity: root.t;
+        transform-scale: 0.96 + 0.04 * root.risen;
+        border-radius: Theme.radius-lg;
+        background: Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: Theme.border-default;
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-depth;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: groupbox;
+        accessible-label: Confirm.title;
+        TouchArea { }
+        content := VerticalLayout {
+            padding: Space.xl;
+            spacing: Space.md;
+            Strong { text: Confirm.title; font-size: Theme.size-title - 2px; wrap: word-wrap; }
+            Muted { text: Confirm.detail; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: Space.sm;
+                spacing: Space.sm;
+                alignment: end;
+                HorizontalLayout {
+                    spacing: Confirm.other != "" ? Space.sm : 0px;
+                    cancel := Button { kind: ButtonKind.ghost; text: "Cancel"; clicked => { Confirm.answer(false); } }
+                    // Always there, because the keyboard has to be able to go to it.
+                    other := Button {
+                        visible: Confirm.other != "";
+                        width: Confirm.other != "" ? self.preferred-width : 0px;
+                        text: Confirm.other;
+                        clicked => { Confirm.answer-other(); }
+                    }
+                }
+                action := Button { kind: Confirm.harmless ? ButtonKind.primary : ButtonKind.danger; text: Confirm.action; clicked => { Confirm.answer(true); } }
+            }
+        }
+    }
+}

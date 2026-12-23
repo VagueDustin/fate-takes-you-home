@@ -1,0 +1,154 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// A colour that can be changed, or the heading over a group of them.
+export struct RoleData {
+    header: bool,
+    id: int,
+    title: string,
+    detail: string,
+    colour: color,
+    hex: string,
+    // Hard to read, or not a colour at all.
+    trouble: bool,
+    // Set by this theme and not by the one it is based on.
+    own: bool,
+    // What goes back with it when that is more than itself, or nothing.
+    resets: string,
+}
+
+export enum KnobLook { range, choice, curve, switch }
+
+// Something else that can be changed.
+export struct KnobData {
+    id: int,
+    look: KnobLook,
+    title: string,
+    detail: string,
+    value: float,
+    minimum: float,
+    maximum: float,
+    step: float,
+    text: string,
+    options: [string],
+    current: int,
+    on: bool,
+    // A curve on a 100 by 100 grid.
+    curve: string,
+    own: bool,
+}
+
+export struct AdviceData {
+    title: string,
+    detail: string,
+    fixable: bool,
+    serious: bool,
+}
+
+// One of the typefaces in use.
+export struct FontSlotData {
+    title: string,
+    detail: string,
+    family: string,
+    // Chosen here, as opposed to coming from the theme or its parent.
+    own: bool,
+}
+
+export struct FontData {
+    name: string,
+    note: string,
+}
+
+/// Bringing themes in, sending them out, and editing them.
+export global ThemeTools {
+    // ------------------------------------------------------------- the theme in use
+    in property <string> name;
+    in property <string> detail;
+    in property <bool> own;
+    in-out property <bool> renaming;
+    in-out property <string> new-name;
+    // A file is being held over the window.
+    in property <bool> dropping;
+    callback import();
+    callback export();
+    callback duplicate();
+    callback start-renaming();
+    callback rename(string);
+    callback stop-renaming();
+    callback delete();
+    callback edit();
+
+    // ------------------------------------------------------------- the editor
+    in property <bool> editing;
+    in-out property <string> title;
+    in-out property <string> description;
+    // What an unset value comes from.
+    in property <string> parent;
+    in property <bool> saves-over;
+    in property <bool> unsaved;
+    in property <bool> can-undo;
+    in property <bool> can-redo;
+    in-out property <int> tab;
+    callback show-tab(int);
+    callback titled(string);
+    callback described(string);
+    callback undo();
+    callback redo();
+    callback save();
+    callback save-as-new();
+    callback cancel();
+    // Escape, which asks where the Cancel button does not.
+    callback leave();
+    // The pointer was let go of, so the next change is another step to undo.
+    callback settled();
+
+    in property <[RoleData]> roles;
+    // Which colour the picker is open on, or -1.
+    in property <int> selected: -1;
+    // The Live colour, which nothing outside the preview is drawn in yet.
+    in property <color> live;
+    in property <float> hue;
+    in property <float> saturation;
+    in property <float> value;
+    in property <float> alpha: 1;
+    in property <color> colour;
+    in-out property <string> hex;
+    in property <bool> hex-bad;
+    callback select(int);
+    callback pick(float, float, float, float);
+    callback type-hex(string);
+    callback finish-hex();
+    callback reset-role(int);
+
+    in property <[KnobData]> knobs;
+    callback turn(int, float);
+    callback choose(int, int);
+    callback switch(int, bool);
+    callback write-curve(int, string);
+    callback reset-knob(int);
+    // Goes up each time the examples of movement should play.
+    in property <int> plays;
+    callback play();
+
+    in property <[AdviceData]> advice;
+    in property <string> verdict;
+    callback fix(int);
+    callback fix-all();
+
+    // ------------------------------------------------------------- typefaces
+    // The user's own, which win over every theme, and the ones the theme being edited asks for.
+    in property <[FontSlotData]> own-fonts;
+    in property <[FontSlotData]> theme-fonts;
+    // Which one is being chosen: 0 to 2 for the user's own, 3 to 5 for the theme's, -1 for none.
+    in property <int> choosing: -1;
+    in property <[FontData]> families;
+    in property <string> font-problem;
+    in property <bool> reading-fonts;
+    in-out property <string> font-query;
+    // Where the arrow keys are in the list.
+    in-out property <int> marked;
+    callback choose-font(int);
+    callback search-fonts(string);
+    callback use-font(string);
+    callback reset-font(int);
+}

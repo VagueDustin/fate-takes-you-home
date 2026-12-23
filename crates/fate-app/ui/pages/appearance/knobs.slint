@@ -1,0 +1,207 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../../theme.slint";
+import { ThemeTools, KnobData, KnobLook } from "../../state/theme-tools.slint";
+import { Strong, Muted, Caption, BodyText } from "../../components/type.slint";
+import { Button, Field, IconButton, Segmented, Select, Slider, Switch } from "../../components/controls.slint";
+import { ThemeIcons } from "chosen.slint";
+
+/// Goes back to what the theme this one is based on has. It keeps its place when there is nothing
+/// to go back from, so that nothing moves as a slider is dragged.
+export component ResetButton {
+    in property <string> what;
+    in property <bool> shown;
+    callback clicked();
+    width: 30px;
+    height: 30px;
+    IconButton {
+        size: 30px;
+        glyph-size: 16px;
+        icon: ThemeIcons.undo;
+        label: root.what + ": go back to " + ThemeTools.parent;
+        visible: root.shown;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// A curve as it looks, with room above and below for one that goes too far.
+component CurveGraph {
+    in property <string> commands;
+    width: 64px;
+    height: 48px;
+    Rectangle {
+        border-radius: Theme.radius-sm;
+        background: Theme.surface-sunken;
+        border-width: Theme.stroke;
+        border-color: Theme.border-default;
+        clip: true;
+        Path {
+            x: 6px;
+            y: 4px;
+            width: parent.width - 12px;
+            height: parent.height - 8px;
+            viewbox-width: 100;
+            viewbox-height: 100;
+            fit: fill;
+            commands: root.commands;
+            fill: transparent;
+            stroke: Theme.accent;
+            stroke-width: 2px;
+            stroke-line-cap: round;
+        }
+    }
+}
+
+component Knob {
+    in property <KnobData> data;
+    in property <bool> last;
+    // Whether there is room for a choice of six beside its title.
+    in property <bool> roomy;
+    property <bool> short-choice: root.data.look == KnobLook.choice && root.data.options.length <= 3;
+
+    VerticalLayout {
+        padding-top: Space.md;
+        padding-bottom: Space.md;
+        spacing: Space.sm;
+        HorizontalLayout {
+            spacing: Space.sm;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Strong { text: root.data.title; wrap: word-wrap; }
+                if root.data.detail != "": Muted { text: root.data.detail; wrap: word-wrap; }
+            }
+            if root.data.look == KnobLook.range: BodyText {
+                text: root.data.text;
+                color: root.data.own ? Theme.text-accent : Theme.text-muted;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                ResetButton {
+                    what: root.data.title;
+                    shown: root.data.own;
+                    clicked => { ThemeTools.reset-knob(root.data.id); }
+                }
+            }
+            if root.data.look == KnobLook.switch: VerticalLayout {
+                alignment: center;
+                Switch {
+                    label: root.data.title;
+                    checked: root.data.on;
+                    toggled(on) => { ThemeTools.switch(root.data.id, on); }
+                }
+            }
+            if root.data.look == KnobLook.choice && !root.short-choice: VerticalLayout {
+                alignment: center;
+                Select {
+                    label: root.data.title;
+                    options: root.data.options;
+                    current: root.data.current;
+                    chosen(index) => { ThemeTools.choose(root.data.id, index); }
+                }
+            }
+        }
+        if root.data.look == KnobLook.range: Slider {
+            label: root.data.title;
+            minimum: root.data.minimum;
+            maximum: root.data.maximum;
+            step: root.data.step;
+            value: root.data.value;
+            value-text: root.data.text;
+            moved(value) => { ThemeTools.turn(root.data.id, value); }
+            released => { ThemeTools.settled(); }
+        }
+        if root.short-choice: Segmented {
+            label: root.data.title;
+            options: root.data.options;
+            current: root.data.current;
+            chosen(index) => { ThemeTools.choose(root.data.id, index); }
+        }
+        if root.data.look == KnobLook.curve: HorizontalLayout {
+            spacing: Space.md;
+            CurveGraph { commands: root.data.curve; }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                Select {
+                    label: root.data.title;
+                    options: root.data.options;
+                    current: root.data.current;
+                    chosen(index) => { ThemeTools.choose(root.data.id, index); }
+                }
+            }
+        }
+        if root.data.look == KnobLook.curve && root.data.current == root.data.options.length - 1: VerticalLayout {
+            spacing: Space.xs;
+            Field {
+                property <string> typed;
+                text: root.data.text;
+                label: root.data.title + ", written out";
+                placeholder: "cubic-bezier(0.2, 0.7, 0.3, 1)";
+                accepted(text) => { ThemeTools.write-curve(root.data.id, text); }
+            }
+            Caption { text: "Four numbers, as in CSS. Press Enter to try them. The second and fourth may go past 1."; wrap: word-wrap; }
+        }
+    }
+    if !root.last: Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border-default.with-alpha(0.5);
+    }
+}
+
+export component KnobList {
+    VerticalLayout {
+        for item[index] in ThemeTools.knobs: Knob {
+            data: item;
+            last: index == ThemeTools.knobs.length - 1;
+        }
+    }
+}
+
+/// Something that moves the way the theme moves, whenever it is asked to.
+export component MotionSample {
+    property <bool> across;
+    // Both run evenly in time. The theme's curves shape them on the way to the screen.
+    property <float> page: root.across ? 1 : 0;
+    property <float> panel: root.across ? 1 : 0;
+    animate page { duration: Theme.page * 2; easing: linear; }
+    animate panel { duration: Theme.flyout-open * 2; easing: linear; }
+    changed plays => { root.across = !root.across; }
+    property <int> plays: ThemeTools.plays;
+
+    HorizontalLayout {
+        spacing: Space.md;
+        Rectangle {
+            horizontal-stretch: 1;
+            height: 64px;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-sunken;
+            clip: true;
+            accessible-role: image;
+            accessible-label: "An example of how things move";
+            for lane in [
+                { y: 10px, text: "Pages", at: root.across ? Theme.ease(root.page) : 1 - Theme.ease(1 - root.page) },
+                { y: 36px, text: "Panel", at: root.across ? Theme.spring(root.panel) : 1 - Theme.spring(1 - root.panel) },
+            ]: Rectangle {
+                y: lane.y;
+                height: 18px;
+                Caption { x: Space.md; text: lane.text; }
+                Rectangle {
+                    x: 68px + (parent.width - 68px - self.width - 24px) * lane.at;
+                    width: 34px;
+                    height: 14px;
+                    border-radius: 7px;
+                    background: Theme.accent;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { icon: ThemeIcons.play; text: "Play"; enabled: Theme.motion; clicked => { ThemeTools.play(); } }
+        }
+    }
+}

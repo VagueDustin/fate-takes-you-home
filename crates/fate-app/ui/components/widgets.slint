@@ -1,0 +1,510 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { House } from "../state.slint";
+import { WidgetData, WidgetSort, Layout } from "../state/layout.slint";
+import { Pressable } from "pressable.slint";
+import { Glyph, Icons, Gesture } from "glyph.slint";
+import { BodyText, Strong, Caption, Muted } from "type.slint";
+import { Slider, IconButton } from "controls.slint";
+import { ScrollBar } from "scroller.slint";
+import { Tile, TileData } from "tile.slint";
+import { RoomGrid, Counts } from "rooms.slint";
+
+/// The ground a widget is drawn on, the same as a tile's.
+component Plate inherits Rectangle {
+    in property <bool> hovered;
+    in property <bool> down;
+    in property <bool> failed;
+    in property <bool> away;
+    border-radius: Theme.radius-md + 2px;
+    background: root.away ? Theme.surface-raised : root.hovered ? Theme.surface-highest : Theme.surface-overlay;
+    border-width: Theme.stroke;
+    border-color: root.failed ? Theme.danger.with-alpha(0.7)
+        : root.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+    inner-shadow-offset-y: 1px;
+    inner-shadow-blur: 0px;
+    inner-shadow-color: Theme.highlight;
+    transform-scale: root.down ? Theme.press-scale : 1;
+    animate background, border-color { duration: Theme.hover; easing: ease-out; }
+    animate transform-scale { duration: Theme.press; easing: ease-out; }
+}
+
+/// A device in any shape other than a tile's, with a tile's rules: what cannot be pressed is not
+/// offered, a failure is said where the state was, and something on its way shows a dot.
+component Device {
+    in property <TileData> data;
+    in property <bool> inert;
+    // There is nothing to switch, and nowhere on it for a button of three dots, so a press opens
+    // its details.
+    in property <bool> opens;
+    callback tapped();
+    callback dragged(float);
+    callback details();
+    out property <bool> live: root.data.on && !root.data.unavailable;
+    out property <float> presence: root.data.unavailable ? 0.5 : 1;
+    out property <bool> hovered: press.hovered;
+    out property <float> at: gesture.at;
+    out property <float> vigour: gesture.vigour;
+    out property <string> words: root.data.error != "" ? root.data.error : root.data.state;
+    out property <color> words-ink: root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted;
+    property <bool> pressable: (root.data.interactive || root.opens) && !root.data.unavailable && !root.inert;
+
+    accessible-role: button;
+    accessible-label: root.data.name;
+    accessible-description: root.data.place + ", " + root.words;
+    accessible-enabled: root.pressable;
+    accessible-checkable: root.data.interactive && !root.data.momentary;
+    accessible-checked: root.data.on;
+    accessible-action-default => {
+        if root.pressable {
+            press.activated();
+        }
+    }
+
+    gesture := Gesture { subject: root.live; near: press.hovered; owner: root.data.id; }
+    Plate {
+        width: 100%;
+        height: 100%;
+        hovered: press.hovered;
+        down: press.down;
+        failed: root.data.error != "";
+        away: root.data.unavailable;
+        press := Pressable {
+            enabled: root.pressable;
+            radius: Theme.radius-md + 2px;
+            activated => {
+                if root.opens {
+                    root.details();
+                } else {
+                    root.tapped();
+                }
+            }
+            context => { root.details(); }
+            key(event) => {
+                if root.data.slider && (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                    root.dragged(max(0, root.data.level - 5));
+                    return accept;
+                }
+                if root.data.slider && (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                    root.dragged(min(100, root.data.level + 5));
+                    return accept;
+                }
+                reject
+            }
+        }
+        @children
+        if root.data.busy: Rectangle {
+            x: parent.width - 18px;
+            y: 10px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.info;
+        }
+    }
+}
+
+/// The glyph on its round ground, gold when the device is on.
+component Well inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> live;
+    in property <float> at: 1;
+    in property <float> vigour: 1;
+    in property <length> size: 38px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55);
+    border-width: Theme.stroke;
+    border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: root.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
+    animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
+    Glyph {
+        size: root.size * 0.53;
+        commands: root.glyph;
+        colour: root.live ? Theme.text-accent : Theme.text-muted;
+        at: root.at;
+        vigour: root.vigour;
+    }
+}
+
+/// A device in one or two cells: what it is, and whether it is on.
+component SmallDevice inherits Device {
+    opens: !root.data.interactive && root.data.more;
+    property <bool> across: root.width >= 136px;
+    if root.across: HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            opacity: root.presence;
+            Well { size: 34px; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            opacity: root.presence;
+            Strong { text: root.data.name; overflow: elide; }
+            Caption { text: root.words; color: root.words-ink; font-size: Theme.size-caption + 1px; overflow: elide; }
+        }
+    }
+    if !root.across: VerticalLayout {
+        padding-left: 5px;
+        padding-right: 5px;
+        alignment: center;
+        spacing: 5px;
+        opacity: root.presence;
+        if root.data.interactive: HorizontalLayout {
+            alignment: center;
+            Well { size: 32px; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
+        }
+        // The reading is what a sensor is there for, so it goes where the glyph would.
+        if !root.data.interactive: Strong {
+            text: root.words;
+            font-size: Theme.size-subtitle;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Caption {
+            text: root.data.name;
+            font-weight: 600;
+            color: root.data.error != "" ? Theme.danger : Theme.text-primary;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+/// A device with two rows or more to itself. A reading is written large; a lamp keeps its slider.
+component TallDevice inherits Device {
+    property <bool> reading: !root.data.interactive;
+    Well {
+        x: 14px;
+        y: 14px;
+        size: 46px;
+        opacity: root.presence;
+        glyph: root.data.glyph;
+        live: root.live;
+        at: root.at;
+        vigour: root.vigour;
+    }
+    if root.data.more && !root.data.unavailable && !root.inert && root.width >= 110px: IconButton {
+        x: parent.width - self.width - 8px;
+        y: 22px;
+        size: 30px;
+        icon: Icons.more;
+        label: "More controls for " + root.data.name;
+        opacity: root.hovered || self.hovered ? 1 : 0.55;
+        clicked => { root.details(); }
+    }
+    VerticalLayout {
+        x: 14px;
+        y: parent.height - self.height - (root.data.slider ? 38px : 14px);
+        width: parent.width - 28px;
+        height: self.preferred-height;
+        spacing: 3px;
+        opacity: root.presence;
+        if root.reading: BodyText {
+            text: root.words;
+            font-size: root.width >= 180px ? Theme.size-display - 4px : Theme.size-title;
+            font-weight: 600;
+            color: root.data.error != "" ? Theme.danger : Theme.text-primary;
+            overflow: elide;
+        }
+        if root.reading: Muted { text: root.data.name; overflow: elide; }
+        if !root.reading: Strong { text: root.data.name; font-size: Theme.size-subtitle; overflow: elide; }
+        if !root.reading: Caption { text: root.words; color: root.words-ink; font-size: Theme.size-caption + 1px; overflow: elide; }
+    }
+    if root.data.slider: Slider {
+        x: 14px;
+        y: parent.height - self.height - 10px;
+        width: parent.width - 28px;
+        enabled: !root.data.unavailable && !root.inert;
+        live: root.live;
+        value: root.data.level;
+        label: root.data.name + " " + root.data.level-name;
+        value-text: round(root.data.level) + "%";
+        moved(value) => { root.dragged(value); }
+    }
+}
+
+/// One button that does one thing.
+component Action inherits Device {
+    in property <string> note;
+    property <string> under: root.data.error != "" ? root.data.error : root.note;
+    property <bool> tall: root.height >= 140px;
+    VerticalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        alignment: center;
+        spacing: root.tall ? 10px : 5px;
+        opacity: root.data.interactive || root.data.unavailable ? root.presence : 0.55;
+        HorizontalLayout {
+            alignment: center;
+            Glyph {
+                size: root.tall ? 34px : 24px;
+                commands: root.data.glyph;
+                colour: Theme.text-accent;
+                at: root.at;
+                vigour: root.vigour;
+            }
+        }
+        VerticalLayout {
+            spacing: 1px;
+            BodyText {
+                text: root.data.name;
+                font-size: root.width < 100px ? Theme.size-caption : Theme.size-body;
+                font-weight: 600;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            if root.under != "": Caption {
+                text: root.under;
+                color: root.data.error != "" ? Theme.danger : Theme.text-muted;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// The history of a reading, with where it is now.
+component Graph {
+    in property <WidgetData> widget;
+    in property <bool> inert;
+    callback details();
+    property <bool> tall: root.height >= 120px;
+    property <string> now: root.widget.tile.state;
+    accessible-role: button;
+    accessible-label: root.widget.name;
+    accessible-description: root.now + ", " + root.widget.graph-range + " in the last " + root.widget.graph-window;
+    accessible-enabled: !root.inert && root.widget.tile.id != "";
+    accessible-action-default => { press.activated(); }
+    Plate {
+        width: 100%;
+        height: 100%;
+        hovered: press.hovered;
+        down: press.down;
+        clip: true;
+        press := Pressable {
+            enabled: !root.inert && root.widget.tile.id != "";
+            radius: Theme.radius-md + 2px;
+            activated => {
+                if self.enabled {
+                    root.details();
+                }
+            }
+        }
+        plot := Rectangle {
+            y: root.tall ? 40px : 34px;
+            height: parent.height - self.y - (root.tall ? 30px : 4px);
+            if root.widget.graph != "": Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                fill: @linear-gradient(180deg, Theme.accent.with-alpha(0.28) 0%, Theme.accent.with-alpha(0) 100%);
+                commands: root.widget.graph-area;
+                fit: fill;
+            }
+            if root.widget.graph != "": Path {
+                width: 100%;
+                height: 100%;
+                viewbox-width: 100;
+                viewbox-height: 100;
+                stroke: Theme.accent;
+                stroke-width: 1.8px;
+                stroke-line-join: round;
+                stroke-line-cap: round;
+                commands: root.widget.graph;
+                fit: fill;
+            }
+            if root.widget.graph == "": Caption { text: "No history yet"; color: Theme.text-faint; }
+        }
+        HorizontalLayout {
+            x: 14px;
+            y: 10px;
+            width: parent.width - 28px;
+            height: 24px;
+            spacing: Space.sm;
+            if root.width >= 130px: BodyText {
+                horizontal-stretch: 1;
+                text: root.widget.name;
+                color: Theme.text-muted;
+                font-weight: 500;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Strong {
+                horizontal-stretch: root.width >= 130px ? 0 : 1;
+                text: root.now;
+                color: Theme.text-accent;
+                font-size: Theme.size-subtitle;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+        if root.tall: HorizontalLayout {
+            x: 14px;
+            y: parent.height - 28px;
+            width: parent.width - 28px;
+            height: 22px;
+            Caption { horizontal-stretch: 1; text: root.widget.graph-range; vertical-alignment: center; overflow: elide; }
+            Caption { text: root.widget.graph-window; color: Theme.text-faint; vertical-alignment: center; }
+        }
+    }
+}
+
+/// Holds something that may be taller than its widget, and scrolls it only then.
+component Overflow {
+    in property <length> content;
+    in property <length> inset;
+    flick := Flickable {
+        x: root.inset;
+        width: root.width - 2 * root.inset;
+        height: root.height;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, root.content);
+        @children
+    }
+    ScrollBar {
+        x: parent.width - self.width;
+        height: parent.height;
+        view: flick.height;
+        content: flick.content-height;
+        offset <=> flick.content-y;
+    }
+}
+
+component Rooms {
+    in property <bool> inert;
+    in property <length> card-height;
+    if House.rooms.length == 0: Plate {
+        Caption { text: "No room has any lights"; }
+    }
+    if House.rooms.length > 0: Overflow {
+        width: 100%;
+        height: 100%;
+        content: grid.height;
+        grid := RoomGrid { x: 0px; y: 0px; width: parent.width; card-height: root.card-height; narrowest: min(root.width, 150px); inert: root.inert; }
+    }
+}
+
+component Activity {
+    Plate {
+        width: 100%;
+        height: 100%;
+        if House.counts.length == 0: Muted { text: "Nothing is on"; }
+        if House.counts.length > 0: Overflow {
+            width: 100%;
+            height: 100%;
+            inset: 16px;
+            content: counts.height;
+            counts := Counts { pitch: 34px; x: 0px; y: max(0px, (parent.height - self.height) / 2); width: parent.width - 2 * parent.inset; }
+        }
+    }
+}
+
+/// A widget whose device is not there, while arranging.
+component Missing {
+    in property <string> name;
+    Rectangle {
+        border-radius: Theme.radius-md + 2px;
+        background: Theme.surface-raised;
+        border-width: Theme.stroke;
+        border-color: Theme.warning.with-alpha(0.45);
+        VerticalLayout {
+            padding-left: 12px;
+            padding-right: 12px;
+            alignment: center;
+            spacing: 2px;
+            Strong { text: root.name; overflow: elide; }
+            Caption { text: "Not in Home Assistant"; overflow: elide; }
+        }
+    }
+}
+
+/// Any widget, drawn to suit the size it has been given.
+export component WidgetFace {
+    in property <WidgetData> widget;
+    in property <int> order;
+    in property <length> row-height;
+    // Being arranged, so nothing on it may be used.
+    in property <bool> inert;
+
+    property <bool> one-row: root.height < 140px;
+    property <bool> tile-shaped: root.width >= 190px && self.one-row;
+    function tap() {
+        if !root.inert {
+            House.tap(root.widget.tile.id);
+        }
+    }
+
+    if root.widget.missing: Missing { width: 100%; height: 100%; name: root.widget.name; }
+    if !root.widget.missing && root.widget.sort == WidgetSort.tile && root.tile-shaped: Tile {
+        width: 100%;
+        height: 100%;
+        data: root.widget.tile;
+        order: root.order;
+        // Built again because the layout changed, it was there a moment ago and should not arrive.
+        arriving: !Layout.settling;
+        inert: root.inert;
+        tapped => { root.tap(); }
+        dragged(value) => { House.drag(root.widget.tile.id, value); }
+        details => { House.details(root.widget.tile.id); }
+    }
+    if !root.widget.missing && root.widget.sort == WidgetSort.tile && !root.tile-shaped && root.one-row: SmallDevice {
+        width: 100%;
+        height: 100%;
+        data: root.widget.tile;
+        inert: root.inert;
+        tapped => { root.tap(); }
+        dragged(value) => { House.drag(root.widget.tile.id, value); }
+        details => { House.details(root.widget.tile.id); }
+    }
+    if !root.widget.missing && root.widget.sort == WidgetSort.tile && !root.one-row: TallDevice {
+        width: 100%;
+        height: 100%;
+        data: root.widget.tile;
+        inert: root.inert;
+        tapped => { root.tap(); }
+        dragged(value) => { House.drag(root.widget.tile.id, value); }
+        details => { House.details(root.widget.tile.id); }
+    }
+    if !root.widget.missing && root.widget.sort == WidgetSort.action && root.widget.tile.id != "": Action {
+        width: 100%;
+        height: 100%;
+        data: root.widget.tile;
+        inert: root.inert;
+        tapped => { root.tap(); }
+        details => { House.details(root.widget.tile.id); }
+    }
+    // The one button that belongs to no device.
+    if root.widget.sort == WidgetSort.action && !root.widget.missing && root.widget.tile.id == "": Action {
+        width: 100%;
+        height: 100%;
+        data: { name: root.widget.name, glyph: Icons.power, interactive: House.lights-on > 0, momentary: true };
+        note: House.lights-on == 0 ? "No lights on" : House.lights-on == 1 ? "1 light on" : House.lights-on + " lights on";
+        inert: root.inert;
+        tapped => {
+            if !root.inert {
+                House.all-off();
+            }
+        }
+    }
+    if root.widget.sort == WidgetSort.graph && !root.widget.missing: Graph {
+        width: 100%;
+        height: 100%;
+        widget: root.widget;
+        inert: root.inert;
+        details => { House.details(root.widget.tile.id); }
+    }
+    if root.widget.sort == WidgetSort.rooms: Rooms { width: 100%; height: 100%; card-height: root.row-height; inert: root.inert; }
+    if root.widget.sort == WidgetSort.activity: Activity { width: 100%; height: 100%; }
+}

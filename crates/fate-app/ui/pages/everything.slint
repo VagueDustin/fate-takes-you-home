@@ -1,0 +1,167 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { ListView } from "std-widgets.slint";
+import { Theme, Space } from "../theme.slint";
+import { App, Browser, House, Link, EntityRow } from "../state.slint";
+import { Icons, Glyph } from "../components/glyph.slint";
+import { PageHeading, Strong, Caption, Muted, BodyText } from "../components/type.slint";
+import { Field, Select, Switch } from "../components/controls.slint";
+import { Tile } from "../components/tile.slint";
+import { ScrollBar } from "../components/scroller.slint";
+import { Spot } from "../components/tour.slint";
+import { Welcome } from "../state/welcome.slint";
+
+component Toggle {
+    in property <string> text;
+    in property <bool> checked;
+    callback toggled(bool);
+    horizontal-stretch: 0;
+    HorizontalLayout {
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Switch { label: root.text; checked: root.checked; toggled(on) => { root.toggled(on); } }
+        }
+        Muted { text: root.text; vertical-alignment: center; }
+    }
+}
+
+export component EverythingPage {
+    public function take-focus() {
+        search.take-focus();
+    }
+
+    // What the tour points at: the search, and the first device below the first heading.
+    out property <Spot> search-spot: {
+        x: search.absolute-position.x,
+        y: search.absolute-position.y,
+        width: search.width,
+        height: search.height,
+    };
+    out property <Spot> first-spot: {
+        x: frame.absolute-position.x,
+        y: frame.absolute-position.y + (Browser.rows[0].header ? 46px : 0px),
+        width: Browser.rows.length > (Browser.rows[0].header ? 1 : 0) ? frame.cell : 0px,
+        height: 84px,
+    };
+    // Which is at the top of the list, wherever the list was left.
+    property <bool> shown-round: Welcome.touring;
+    changed shown-round => {
+        if self.shown-round {
+            list.content-y = 0px;
+        }
+    }
+
+    VerticalLayout {
+        padding: Space.xl;
+        padding-bottom: 0px;
+        spacing: Space.lg;
+
+        PageHeading {
+            title: "Everything";
+            detail: "Every device and sensor this app can reach. Pin the ones you want at hand.";
+        }
+
+        HorizontalLayout {
+            spacing: Space.md;
+            search := Field {
+                icon: Icons.search;
+                label: "Search";
+                placeholder: "Search by name, room or entity id";
+                text <=> Browser.query;
+                edited(text) => { Browser.search(text); }
+            }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                Select {
+                    label: "Group by";
+                    options: ["By room", "By type", "By floor", "One list"];
+                    current: Browser.grouping;
+                    chosen(index) => { Browser.group-by(index); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Space.xl;
+            Toggle { text: "Show unavailable"; checked: Browser.unavailable; toggled(on) => { Browser.show-unavailable(on); } }
+            Toggle { text: "Show diagnostics"; checked: Browser.diagnostics; toggled(on) => { Browser.show-diagnostics(on); } }
+            Caption { horizontal-stretch: 1; horizontal-alignment: right; vertical-alignment: center; text: Browser.summary; }
+        }
+
+        frame := Rectangle {
+            vertical-stretch: 1;
+            property <length> room: self.width - Space.md;
+            property <int> columns: max(1, floor((self.room + Space.md) / (256px + Space.md)));
+            property <length> cell: (self.room - (self.columns - 1) * Space.md) / self.columns;
+            // The rows are cut to this width in Rust, because a list can only leave out whole rows.
+            changed columns => {
+                Browser.columns = self.columns;
+                Browser.columns-changed();
+            }
+            init => { Browser.columns = self.columns; }
+            // Scrolls until a row shows with a little of its neighbours. Rows further off do not
+            // exist, and Tab cannot go to what does not exist.
+            function reveal(top: length, height: length) {
+                if top + list.content-y < 50px {
+                    list.content-y = min(0px, 50px - top);
+                } else if top + height + list.content-y > list.visible-height - 64px {
+                    list.content-y = max(min(0px, list.visible-height - list.content-height), max(50px - top, list.visible-height - 64px - top - height));
+                }
+            }
+            // Only the rows on screen exist, so three thousand entities cost what thirty do.
+            list := ListView {
+                vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                mouse-drag-pan-enabled: false;
+                for row in Browser.rows: line := Rectangle {
+                    height: row.header ? 46px : 84px + Space.md;
+                    if row.header: HorizontalLayout {
+                        padding-top: 10px;
+                        padding-bottom: Space.sm;
+                        spacing: Space.sm;
+                        Strong { text: row.title; font-size: Theme.size-subtitle; vertical-alignment: center; }
+                        Caption { text: row.count; vertical-alignment: center; }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    for tile[index] in row.tiles: Tile {
+                        x: index * (frame.cell + Space.md);
+                        y: 0px;
+                        width: frame.cell;
+                        height: 84px;
+                        data: tile;
+                        arriving: false;
+                        pinnable: true;
+                        tapped => { House.tap(tile.id); }
+                        dragged(value) => { House.drag(tile.id, value); }
+                        details => { House.details(tile.id); }
+                        pin => { House.pin(tile.id); }
+                        reached => { frame.reveal(line.y, line.height); }
+                    }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width + 8px;
+                height: parent.height;
+                view: list.visible-height;
+                content: list.content-height;
+                offset <=> list.content-y;
+            }
+            if Browser.rows.length == 0: VerticalLayout {
+                alignment: center;
+                spacing: Space.sm;
+                Strong {
+                    text: App.link == Link.ready ? "Nothing matches" : "Nothing to show yet";
+                    font-size: Theme.size-subtitle;
+                    horizontal-alignment: center;
+                }
+                Muted {
+                    horizontal-alignment: center;
+                    text: App.link == Link.ready ? Browser.empty : App.status;
+                }
+            }
+        }
+    }
+}

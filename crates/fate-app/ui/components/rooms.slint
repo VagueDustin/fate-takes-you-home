@@ -1,0 +1,104 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { House, RoomData } from "../state.slint";
+import { Strong, Caption, Muted } from "type.slint";
+import { Pressable } from "pressable.slint";
+
+export component RoomCard {
+    in property <RoomData> room;
+    in property <bool> inert;
+    callback opened();
+    accessible-role: button;
+    accessible-label: root.room.name + ", " + root.room.detail;
+    accessible-enabled: !root.inert;
+    accessible-action-default => { press.activated(); }
+    Rectangle {
+        border-radius: Theme.radius-md + 2px;
+        background: press.hovered ? Theme.surface-highest : Theme.surface-raised;
+        border-width: Theme.stroke;
+        border-color: press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+        transform-scale: press.down ? Theme.press-scale : 1;
+        animate background, border-color { duration: Theme.hover; easing: ease-out; }
+        animate transform-scale { duration: Theme.press; easing: ease-out; }
+        clip: true;
+
+        // Light in the doorway, when there is any.
+        Rectangle {
+            x: parent.width - 90px;
+            y: -50px;
+            width: 150px;
+            height: 150px;
+            background: @radial-gradient(circle, Theme.accent.with-alpha(0.22) 0%, Theme.accent.with-alpha(0) 68%);
+            opacity: root.room.lit ? 1 : 0;
+            animate opacity { duration: Theme.page; easing: ease-out; }
+        }
+        VerticalLayout {
+            padding-left: Space.lg;
+            padding-right: Space.lg;
+            alignment: center;
+            spacing: 3px;
+            Strong { text: root.room.name; overflow: elide; }
+            Caption {
+                text: root.room.detail;
+                font-size: Theme.size-caption + 1px;
+                color: root.room.lit ? Theme.text-accent : Theme.text-muted;
+                overflow: elide;
+            }
+        }
+    }
+    press := Pressable {
+        enabled: !root.inert;
+        radius: Theme.radius-md + 2px;
+        activated => {
+            if !root.inert {
+                root.opened();
+            }
+        }
+    }
+}
+
+/// Every room, in as many columns as fit.
+export component RoomGrid {
+    in property <bool> inert;
+    in property <length> card-height: 72px;
+    in property <length> narrowest: 176px;
+    property <int> columns: max(1, floor((self.width + Space.md) / (root.narrowest + Space.md)));
+    property <length> cell: (self.width - (self.columns - 1) * Space.md) / self.columns;
+    height: max(0px, ceil(House.rooms.length / self.columns) * (root.card-height + Space.md) - Space.md);
+    for item[index] in House.rooms: RoomCard {
+        x: mod(index, root.columns) * (root.cell + Space.md);
+        y: floor(index / root.columns) * (root.card-height + Space.md);
+        width: root.cell;
+        height: root.card-height;
+        room: item;
+        inert: root.inert;
+        opened => { House.room(item.name); }
+    }
+}
+
+/// The counts that are worth saying out loud, side by side and onto a second line when they must.
+export component Counts {
+    in property <length> pitch: 38px;
+    // Three of these fit in the smallest window, so there all six kinds take two rows, which is what
+    // the widget has room for.
+    property <int> columns: max(1, floor((self.width + Space.md) / (132px + Space.md)));
+    // They share out a narrow row, and stay together in a wide one.
+    property <length> cell: min(140px, (self.width - (self.columns - 1) * Space.md) / self.columns);
+    height: max(0px, ceil(House.counts.length / self.columns) * root.pitch - 4px);
+    for count[index] in House.counts: HorizontalLayout {
+        x: mod(index, root.columns) * (root.cell + Space.md);
+        y: floor(index / root.columns) * root.pitch;
+        width: root.cell;
+        height: root.pitch - 4px;
+        spacing: 7px;
+        Strong {
+            text: count.value;
+            font-size: Theme.size-title;
+            color: count.lit ? Theme.text-accent : Theme.text-primary;
+            vertical-alignment: center;
+        }
+        Muted { horizontal-stretch: 1; text: count.label; vertical-alignment: center; overflow: elide; }
+    }
+}

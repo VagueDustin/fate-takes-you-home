@@ -1,0 +1,93 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Details, House } from "../state.slint";
+import { Pins } from "../state/pins.slint";
+import { Strong, Caption } from "type.slint";
+import { SettingRow, Switch, Field } from "controls.slint";
+
+/// Whether a device is pinned, how its pin behaves, and whether it asks before anything is sent to
+/// it, which it can do without a pin too.
+export component PinCard {
+    // It is about to grow.
+    callback opened();
+    property <bool> pinned: Details.tile.pinned;
+    property <float> t: root.pinned ? 1 : 0;
+    animate t { duration: Theme.page; easing: ease-out; }
+
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.surface-overlay.with-alpha(0.55);
+        border-width: Theme.stroke;
+        border-color: Theme.border-default.with-alpha(0.7);
+    }
+    VerticalLayout {
+        padding-left: Space.lg;
+        padding-right: Space.lg;
+        SettingRow {
+            title: "Pinned";
+            detail: root.pinned ? "" : "Keep it on Home and in the tray panel.";
+            last: !root.pinned && !Pins.runnable;
+            Switch {
+                label: "Pinned";
+                checked: root.pinned;
+                toggled(on) => {
+                    if on {
+                        root.opened();
+                    }
+                    House.pin(Details.tile.id);
+                }
+            }
+        }
+        if root.pinned: VerticalLayout {
+            opacity: root.t;
+            VerticalLayout {
+                padding-top: Space.md;
+                padding-bottom: Space.md;
+                spacing: 6px;
+                Strong { text: "Name"; }
+                Field {
+                    label: "Name for this pin";
+                    placeholder: Pins.server-name;
+                    text <=> Pins.label;
+                    edited(text) => { Pins.set-label(text); }
+                    accepted(text) => { Pins.settle-label(); }
+                    changed has-focus => {
+                        if !self.has-focus {
+                            Pins.settle-label();
+                        }
+                    }
+                }
+                Caption {
+                    text: "Leave it empty for the name Home Assistant uses.";
+                    font-size: Theme.size-caption + 1px;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        // A device that has a widget but no pin can be set off by accident as well.
+        if Pins.runnable: SettingRow {
+            title: "Ask before running";
+            detail: Pins.asks-hint;
+            Switch {
+                label: "Ask before running";
+                checked: Pins.asks;
+                toggled(on) => { Pins.set-asks(on); }
+            }
+        }
+        if root.pinned && (Pins.runnable || Pins.is-default): VerticalLayout {
+            opacity: root.t;
+            SettingRow {
+                last: true;
+                title: "Default action";
+                detail: Pins.default-hint;
+                Switch {
+                    label: "Default action";
+                    checked: Pins.is-default;
+                    toggled(on) => { Pins.set-default(on); }
+                }
+            }
+        }
+    }
+}

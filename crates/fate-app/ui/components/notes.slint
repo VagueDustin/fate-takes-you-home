@@ -1,0 +1,96 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { NoteData, NoteStyle } from "../state/updates.slint";
+import { Hands } from "pressable.slint";
+import { BodyText, Strong } from "type.slint";
+
+component NoteLine {
+    in property <NoteData> note;
+    in property <bool> first;
+    callback open(string);
+
+    accessible-role: text;
+    accessible-label: root.note.plain;
+
+    HorizontalLayout {
+        padding-top: root.note.style == NoteStyle.heading && !root.first ? Space.sm : 0px;
+        padding-left: root.note.style == NoteStyle.item ? root.note.level * 18px : 0px;
+        if root.note.style == NoteStyle.item: BodyText {
+            width: 20px;
+            text: root.note.marker;
+            color: Theme.text-faint;
+            accessible-role: none;
+        }
+        if root.note.style == NoteStyle.heading: Strong {
+            horizontal-stretch: 1;
+            text: root.note.plain;
+            font-size: root.note.level <= 2 ? Theme.size-subtitle : Theme.size-body;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+        if root.note.style == NoteStyle.code: Rectangle {
+            horizontal-stretch: 1;
+            border-radius: Theme.radius-sm;
+            background: Theme.surface-sunken;
+            HorizontalLayout {
+                padding: Space.sm;
+                BodyText {
+                    text: root.note.plain;
+                    font-family: Theme.font-mono;
+                    wrap: char-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+        if root.note.style == NoteStyle.text || root.note.style == NoteStyle.item: StyledText {
+            horizontal-stretch: 1;
+            text: root.note.body;
+            default-color: Theme.text-muted;
+            default-font-family: Theme.font-body;
+            default-font-size: Theme.size-body;
+            link-color: Theme.text-accent;
+            link-clicked(link) => { root.open(link); }
+        }
+    }
+
+    // The links are pressed where they are. This is the same thing for the keyboard.
+    if root.note.link != "": scope := FocusScope {
+        focus-on-click: false;
+        accessible-role: button;
+        accessible-label: "Open " + root.note.link;
+        accessible-action-default => { root.open(root.note.link); }
+        key-pressed(event) => {
+            if event.text == Key.Return || event.text == " " {
+                Hands.on-keys = true;
+                root.open(root.note.link);
+                return accept;
+            }
+            reject
+        }
+        if scope.has-focus: Rectangle {
+            x: -6px;
+            y: -4px;
+            width: parent.width + 12px;
+            height: parent.height + 8px;
+            border-radius: Theme.radius-sm;
+            border-width: 2px;
+            border-color: Theme.border-emphasis;
+        }
+    }
+}
+
+/// Release notes, as Rust read them.
+export component Notes {
+    in property <[NoteData]> notes;
+    callback open(string);
+    VerticalLayout {
+        spacing: Space.sm;
+        for note[index] in root.notes: NoteLine {
+            note: note;
+            first: index == 0;
+            open(link) => { root.open(link); }
+        }
+    }
+}

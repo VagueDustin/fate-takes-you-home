@@ -1,0 +1,155 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App } from "../state.slint";
+import { Welcome } from "../state/welcome.slint";
+import { SectionTitle, Caption, Muted } from "type.slint";
+import { Button, ButtonKind } from "controls.slint";
+
+/// Where something is in the window. Nothing across means that it is not there to point at.
+export struct Spot { x: length, y: length, width: length, height: length }
+
+struct Stop {
+    // Which spot, or none.
+    spot: int,
+    // The page it is on.
+    page: int,
+    title: string,
+    body: string,
+}
+
+/// A walk round the real window: everything goes dim but the thing being talked about.
+export component TourOverlay {
+    // The pages' names, Everything, its search, its first device, Appearance, and the connection.
+    in property <[Spot]> spots;
+
+    property <[Stop]> stops: [
+        { spot: 0, page: 0, title: "Six pages", body: "Home has your pins and your rooms. Ctrl and a number from 1 to 6 goes straight to a page." },
+        { spot: 2, page: 1, title: "Find anything", body: "Everything the house has is on this page, room by room. Type a few letters of a name or a room. Ctrl + K brings you here from anywhere." },
+        { spot: 3, page: 1, title: "Pin what you use", body: "Press the pin on a device to keep it on Home and in the panel. Where there are three dots, they open the rest of what it can do." },
+        { spot: 4, page: 3, title: "Make it yours", body: "Choose a theme on this page. The whole app follows at once." },
+        { spot: 5, page: 0, title: "How the connection is", body: "Your home's name means that all is well. If something is wrong, this says so, and the top of every page says why." },
+        { spot: -1, page: 0, title: "The rest is by the clock", body: "Click the arch beside the clock for the panel with your pins, and double-click it for this window. This tour is on the About page if you want it again." },
+    ];
+    property <Stop> stop: root.stops[Welcome.stop];
+    property <Spot> spot: root.stop.spot >= 0 ? root.spots[root.stop.spot] : { x: 0px, y: 0px, width: 0px, height: 0px };
+    property <bool> pointing: root.spot.width > 0px && root.spot.height > 0px;
+
+    property <float> t: Welcome.touring ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    visible: root.t > 0;
+    opacity: root.t;
+
+    public function take-focus() {
+        next.take-focus();
+    }
+    public function go(by: int) {
+        if Welcome.stop + by >= root.stops.length {
+            Welcome.end-tour(true);
+        } else if Welcome.stop + by >= 0 {
+            Welcome.go-to-stop(Welcome.stop + by, root.stops[Welcome.stop + by].page);
+        }
+    }
+
+    // A tour that let the thing it is describing be pressed would lose its place.
+    TouchArea { scroll-event(event) => { accept } }
+
+    // The dimness is one enormous border, so the hole in it has round corners and no seams.
+    Rectangle {
+        clip: true;
+        hole := Rectangle {
+            property <length> reach: 4000px;
+            property <length> margin: root.pointing ? 6px : 0px;
+            property <length> left: root.pointing ? root.spot.x - self.margin : root.width / 2;
+            property <length> top: root.pointing ? root.spot.y - self.margin : root.height / 2;
+            property <length> across: root.pointing ? root.spot.width + 2 * self.margin : 0px;
+            property <length> down: root.pointing ? root.spot.height + 2 * self.margin : 0px;
+            animate left, top, across, down { duration: Theme.motion ? 300ms : 0ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1); }
+            x: self.left - self.reach;
+            y: self.top - self.reach;
+            width: self.across + 2 * self.reach;
+            height: self.down + 2 * self.reach;
+            border-width: self.reach;
+            border-radius: self.reach + Theme.radius-md + 4px;
+            border-color: Theme.surface-sunken.with-alpha(0.72);
+        }
+        if root.pointing: Rectangle {
+            x: hole.left;
+            y: hole.top;
+            width: hole.across;
+            height: hole.down;
+            border-radius: Theme.radius-md + 4px;
+            border-width: 2px;
+            border-color: Theme.border-emphasis;
+        }
+    }
+
+    FocusScope {
+        width: 1px;
+        height: 1px;
+        enabled: Welcome.touring;
+        focus-on-click: false;
+        focus-gained(reason) => { next.take-focus(); }
+    }
+
+    // Beside the thing if there is room, or else below it, or above.
+    note := Rectangle {
+        property <length> gap: 18px;
+        property <length> right: root.spot.x + root.spot.width + self.gap;
+        property <bool> fits-right: self.right + self.width + Space.lg <= root.width;
+        property <bool> fits-below: root.spot.y + root.spot.height + self.gap + self.height + Space.lg <= root.height;
+        width: min(340px, root.width - 2 * Space.lg);
+        height: words.preferred-height;
+        x: !root.pointing ? (root.width - self.width) / 2
+            : self.fits-right ? self.right
+            : clamp(root.spot.x, Space.lg, root.width - self.width - Space.lg);
+        y: !root.pointing ? (root.height - self.height) / 2
+            : self.fits-right ? clamp(root.spot.y - 4px, Space.titlebar, root.height - self.height - Space.lg)
+            : self.fits-below ? root.spot.y + root.spot.height + self.gap
+            : max(Space.titlebar, root.spot.y - self.gap - self.height);
+        animate x, y { duration: Theme.motion ? 300ms : 0ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1); }
+        border-radius: Theme.radius-lg;
+        background: Theme.surface-overlay;
+        border-width: Theme.stroke;
+        border-color: Theme.accent.with-alpha(0.4);
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-depth;
+        drop-shadow-color: Theme.shadow;
+        accessible-role: groupbox;
+        accessible-label: root.stop.title + ". " + root.stop.body;
+        accessible-live-region: polite;
+        words := VerticalLayout {
+            padding: 20px;
+            spacing: Space.sm;
+            Caption { text: (Welcome.stop + 1) + " of " + root.stops.length; color: Theme.text-accent; font-weight: 600; }
+            SectionTitle { text: root.stop.title; wrap: word-wrap; }
+            Muted { text: root.stop.body; wrap: word-wrap; }
+            HorizontalLayout {
+                padding-top: Space.sm;
+                spacing: Space.sm;
+                if Welcome.stop < root.stops.length - 1: Button {
+                    kind: ButtonKind.ghost;
+                    text: "Leave the tour";
+                    clicked => { Welcome.end-tour(false); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if Welcome.stop > 0: Button { text: "Back"; clicked => { root.go(-1); } }
+                next := Button {
+                    kind: ButtonKind.primary;
+                    text: Welcome.stop < root.stops.length - 1 ? "Next" : "Finish";
+                    clicked => { root.go(1); }
+                }
+            }
+        }
+    }
+
+    FocusScope {
+        x: 1px;
+        width: 1px;
+        height: 1px;
+        enabled: Welcome.touring;
+        focus-on-click: false;
+        focus-gained(reason) => { next.take-focus(); }
+    }
+}

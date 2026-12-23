@@ -1,0 +1,77 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { Glyph, Icons } from "glyph.slint";
+import { Strong, Muted } from "type.slint";
+import { Button } from "controls.slint";
+
+/// A strip above the pages for something that is wrong until it is put right: what, why, and what
+/// can be done about it. It pushes the page down rather than covering any of it.
+export component NoticeStrip {
+    in property <bool> shown;
+    in property <color> hue: Theme.warning;
+    in property <string> title;
+    in property <string> detail;
+    // What the buttons say. Empty for none.
+    in property <string> first;
+    in property <string> second;
+    // One of the buttons has the keyboard, which has to go somewhere when the strip does.
+    out property <bool> focused: one.focused || two.focused;
+    callback first-pressed();
+    callback second-pressed();
+
+    property <float> t: root.shown ? 1 : 0;
+    animate t { duration: Theme.page; easing: linear; }
+    property <float> risen: Theme.ease(root.t);
+    visible: root.t > 0;
+    opacity: root.t;
+    height: (words.preferred-height + Space.sm) * root.risen;
+
+    Rectangle {
+        y: root.height - self.height;
+        height: words.preferred-height;
+        border-radius: Theme.radius-md;
+        background: Theme.surface-raised;
+        border-width: Theme.stroke;
+        border-color: root.hue.with-alpha(0.55);
+        accessible-role: groupbox;
+        accessible-label: root.title + ". " + root.detail;
+        accessible-live-region: polite;
+        words := HorizontalLayout {
+            padding: Space.md;
+            padding-left: Space.lg;
+            spacing: Space.md;
+            VerticalLayout {
+                alignment: center;
+                Glyph { size: 18px; commands: Icons.warning; colour: root.hue; }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: 2px;
+                Strong { text: root.title; wrap: word-wrap; }
+                Muted { text: root.detail; wrap: word-wrap; }
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: root.first != "" && root.second != "" ? Space.sm : 0px;
+                    // Both are always there, because whether one has the keyboard has to be known.
+                    one := Button {
+                        visible: root.first != "";
+                        width: root.first != "" ? self.preferred-width : 0px;
+                        text: root.first;
+                        clicked => { root.first-pressed(); }
+                    }
+                    two := Button {
+                        visible: root.second != "";
+                        width: root.second != "" ? self.preferred-width : 0px;
+                        text: root.second;
+                        clicked => { root.second-pressed(); }
+                    }
+                }
+            }
+        }
+    }
+}

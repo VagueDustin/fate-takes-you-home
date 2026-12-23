@@ -58,3 +58,6 @@ appsettings.Local.json
 # are not committable. Captures for documentation must come from fabricated data instead.
 docs/images/
 *.screenshot.png
+
+## Rust
+target/

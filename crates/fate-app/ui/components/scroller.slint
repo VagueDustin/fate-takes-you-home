@@ -1,0 +1,85 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme } from "../theme.slint";
+
+/// The house scroll bar: a hairline that thickens when the pointer comes near.
+export component ScrollBar {
+    in property <length> view;
+    in property <length> content;
+    in-out property <length> offset;
+    property <length> room: max(1px, root.content - root.view);
+    property <length> grip: max(32px, root.height * (root.view / max(1px, root.content)));
+    width: 12px;
+    visible: root.content > root.view + 1px;
+    Rectangle {
+        x: parent.width - self.width - 3px;
+        y: (root.height - root.grip) * clamp(-root.offset / root.room, 0, 1);
+        width: touch.has-hover || touch.pressed ? 6px : 3px;
+        height: root.grip;
+        border-radius: self.width / 2;
+        background: Theme.text-faint.with-alpha(touch.has-hover || touch.pressed ? 0.8 : 0.4);
+        animate width, background { duration: Theme.hover; easing: ease-out; }
+    }
+    touch := TouchArea {
+        property <length> grabbed;
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.down {
+                self.grabbed = root.offset;
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.offset = clamp(self.grabbed - (self.mouse-y - self.pressed-y) * (root.room / max(1px, root.height - root.grip)), -root.room, 0px);
+            }
+        }
+    }
+}
+
+/// A vertically scrolling area for content that is all built at once.
+export component Scroller {
+    in property <length> inset: 0px;
+    in property <length> gap: 0px;
+    // How far past its own sides it draws, so that a focus ring against the edge is not cut off.
+    in property <length> bleed: 0px;
+    // How far outside its right side the bar is, where there is room for it beside the content.
+    in property <length> bar-out: 0px;
+    out property <length> needed: body.preferred-height;
+    in-out property <length> offset <=> flick.content-y;
+
+    /// Scrolls as little as shows a part of what is inside, its top before its bottom. `top` is
+    /// from the top of this.
+    public function reveal(top: length, height: length) {
+        if top < 0px {
+            root.offset -= top;
+        } else if top + height > root.height {
+            root.offset -= min(top, top + height - root.height);
+        }
+    }
+
+    horizontal-stretch: 1;
+    vertical-stretch: 1;
+    flick := Flickable {
+        x: -root.bleed;
+        width: root.width + 2 * root.bleed;
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            width: flick.width;
+            alignment: start;
+            padding: root.inset;
+            padding-left: root.inset + root.bleed;
+            padding-right: root.inset + root.bleed;
+            spacing: root.gap;
+            @children
+        }
+    }
+    ScrollBar {
+        x: parent.width - self.width + root.bar-out;
+        height: parent.height;
+        view: flick.height;
+        content: flick.content-height;
+        offset <=> flick.content-y;
+    }
+}

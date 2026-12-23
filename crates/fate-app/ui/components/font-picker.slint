@@ -1,0 +1,140 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { ListView } from "std-widgets.slint";
+import { Theme, Space } from "../theme.slint";
+import { FontData } from "../state/theme-tools.slint";
+import { Icons } from "glyph.slint";
+import { BodyText, Caption, Muted } from "type.slint";
+import { Field } from "controls.slint";
+import { ScrollBar } from "scroller.slint";
+
+/// The installed typefaces, each in its own face. The keyboard stays in the search field: the
+/// arrows move the mark, Enter takes it.
+export component FontPicker {
+    in property <[FontData]> families;
+    in property <string> current;
+    in property <string> problem;
+    in property <bool> busy;
+    in-out property <string> query <=> search.text;
+    in-out property <int> marked;
+    callback searched(string);
+    callback chosen(string);
+    callback closed();
+
+    public function take-focus() {
+        search.take-focus();
+    }
+
+    function mark(index: int) {
+        root.marked = clamp(index, 0, max(0, root.families.length - 1));
+        list.content-y = clamp(list.content-y, min(0px, -root.marked * 38px), min(0px, max(-root.marked * 38px, list.visible-height - (root.marked + 1) * 38px)));
+    }
+
+    VerticalLayout {
+        spacing: Space.sm;
+        search := Field {
+            icon: Icons.search;
+            label: "Find a typeface";
+            placeholder: "Find a typeface";
+            edited(text) => {
+                root.searched(text);
+                root.mark(0);
+            }
+            accepted(text) => {
+                if root.marked < root.families.length {
+                    root.chosen(root.families[root.marked].name);
+                }
+            }
+            key(event) => {
+                if event.text == Key.DownArrow {
+                    root.mark(root.marked + 1);
+                    return accept;
+                }
+                if event.text == Key.UpArrow {
+                    root.mark(root.marked - 1);
+                    return accept;
+                }
+                if event.text == Key.PageDown {
+                    root.mark(root.marked + 6);
+                    return accept;
+                }
+                if event.text == Key.PageUp {
+                    root.mark(root.marked - 6);
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    root.closed();
+                    return accept;
+                }
+                reject
+            }
+        }
+        Rectangle {
+            height: 246px;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-sunken;
+            border-width: Theme.stroke;
+            border-color: Theme.border-default;
+            clip: true;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Typefaces";
+            // Only the rows on screen exist, so a typeface is not opened until it is scrolled to.
+            list := ListView {
+                x: 5px;
+                y: 5px;
+                width: parent.width - 10px;
+                height: parent.height - 10px;
+                vertical-scrollbar-policy: ScrollBarPolicy.always-off;
+                horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+                mouse-drag-pan-enabled: false;
+                for family[index] in root.families: Rectangle {
+                    height: 38px;
+                    border-radius: Theme.radius-sm;
+                    background: family.name == root.current ? Theme.accent-subtle
+                        : Theme.surface-highest.with-alpha(row.has-hover || index == root.marked ? 1 : 0);
+                    border-width: index == root.marked && search.has-focus ? 2px : 0px;
+                    border-color: Theme.border-emphasis;
+                    accessible-role: list-item;
+                    accessible-label: family.name;
+                    accessible-item-selectable: true;
+                    accessible-item-selected: family.name == root.current;
+                    accessible-action-default => { root.chosen(family.name); }
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: Space.md;
+                        spacing: Space.sm;
+                        BodyText {
+                            horizontal-stretch: 1;
+                            text: family.name;
+                            font-family: family.name;
+                            font-size: 15px;
+                            overflow: elide;
+                            vertical-alignment: center;
+                            color: family.name == root.current ? Theme.text-accent : Theme.text-primary;
+                        }
+                        Caption { text: family.note; vertical-alignment: center; }
+                    }
+                    row := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.chosen(family.name); }
+                    }
+                }
+            }
+            ScrollBar {
+                x: parent.width - self.width;
+                height: parent.height;
+                view: list.visible-height;
+                content: list.content-height;
+                offset <=> list.content-y;
+            }
+            if root.families.length == 0: Muted {
+                width: parent.width - 2 * Space.lg;
+                horizontal-alignment: center;
+                wrap: word-wrap;
+                text: root.problem != "" ? root.problem
+                    : root.busy ? "Reading your typefaces" : "No typeface has that in its name.";
+            }
+        }
+    }
+}

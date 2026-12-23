@@ -1,0 +1,47 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+// A Home Assistant found on the network.
+export struct FoundData { name: string, url: string }
+// Something that could be pinned.
+export struct FirstPinData { id: string, name: string, detail: string, glyph: string, chosen: bool }
+
+/// The first run: the guided setup and the tour. The address and the token are the settings page's
+/// own, because this fills in the same form.
+export global Welcome {
+    in property <bool> open;
+    // Hello, the address, the token, the pins, and what comes next.
+    in property <int> step;
+    callback begin();
+    // What the step's main button does.
+    callback next();
+    callback back();
+    callback skip();
+    callback leave();
+    // The address or the token was changed, so whatever was said about it no longer holds.
+    callback edited();
+
+    in property <bool> knocking;
+    in property <string> problem;
+    in property <bool> looking;
+    in property <bool> looked;
+    in property <[FoundData]> found;
+    callback look();
+    callback take(string);
+
+    // What the server said when it was asked for its version.
+    in property <string> greeting;
+    in property <bool> has-token;
+    callback open-token-page();
+
+    in-out property <string> query;
+    in property <[FirstPinData]> picks;
+    in property <string> nothing;
+    callback find(string);
+
+    in property <bool> touring;
+    in property <int> stop;
+    callback tour();
+    callback go-to-stop(int, int);
+    callback end-tour(bool);
+}

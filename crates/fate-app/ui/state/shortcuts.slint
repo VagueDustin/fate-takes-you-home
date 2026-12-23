@@ -1,0 +1,68 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+/// One shortcut on the page. `spoken` is its keys in one string, for a screen reader.
+export struct ShortcutData {
+    key: string,
+    title: string,
+    detail: string,
+    keys: [string],
+    spoken: string,
+    problem: string,
+}
+
+/// A device that a shortcut acts on, or could.
+export struct ShortcutDevice {
+    id: string,
+    name: string,
+    detail: string,
+    glyph: string,
+    skipped: bool,
+}
+
+/// The shortcuts page: what each chord does, and recording a new one.
+export global Shortcuts {
+    in property <[ShortcutData]> own;
+    in property <[ShortcutData]> devices;
+
+    // The box that is recording, by its shortcut's key, and empty when none is.
+    in property <string> recording;
+    in property <[string]> held;
+    in property <string> refused;
+    callback record(string);
+    callback stop();
+    callback clear(string);
+
+    // The device shortcut being changed. There is one editor, so all of this is about that one.
+    in property <string> editing;
+    in-out property <string> name;
+    in property <string> name-hint;
+    in property <[string]> actions;
+    in property <int> action;
+    in property <bool> takes-value;
+    in property <string> value-label;
+    in property <float> value;
+    in property <float> least;
+    in property <[ShortcutDevice]> targets;
+    in property <string> note;
+    callback add();
+    callback edit(string);
+    callback remove(string);
+    callback rename(string);
+    callback choose-action(int);
+    callback set-value(float);
+    callback settle-value();
+    callback remove-target(string);
+    callback try-it();
+
+    // The device picker, inside the editor.
+    in property <bool> picking;
+    in-out property <string> query;
+    in property <[ShortcutDevice]> found;
+    in property <string> nothing-found;
+    // Where the arrow keys are in what was found, and -1 before there is an obvious one.
+    in-out property <int> marked: -1;
+    callback pick(bool);
+    callback search(string);
+    callback add-target(string);
+}

@@ -1,0 +1,43 @@
+[package]
+name = "fate-app"
+description = "Fate Takes You Home: Home Assistant from the Windows taskbar."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[[bin]]
+name = "FateTakesYouHome"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[features]
+# Adds --shots <folder>, which saves a picture of every page of the invented house and exits.
+shots = ["fate-win/rehearsal"]
+
+[dependencies]
+fate-core.workspace = true
+fate-fake-ha.workspace = true
+fate-ha.workspace = true
+fate-theme.workspace = true
+fate-win.workspace = true
+jiff.workspace = true
+kurbo.workspace = true
+log.workspace = true
+notify-debouncer-mini.workspace = true
+png.workspace = true
+slint.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+winresource.workspace = true

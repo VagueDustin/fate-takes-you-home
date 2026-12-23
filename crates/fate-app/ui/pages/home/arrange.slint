@@ -1,0 +1,215 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../../theme.slint";
+import { Layout } from "../../state/layout.slint";
+import { Icons, Mark } from "../../components/glyph.slint";
+import { PageTitle, Strong, Caption, Muted, Wordmark } from "../../components/type.slint";
+import { Button, ButtonKind, IconButton, Segmented, Switch, Field } from "../../components/controls.slint";
+
+/// Fixed above the grid while it is being arranged, so that Done is never scrolled away.
+export component ArrangeBar {
+    callback add();
+    out property <bool> cancelling: cancel.focused;
+
+    /// The way out that loses what was done, for somebody who pressed Escape and may not mean it.
+    public function focus-cancel() {
+        cancel.take-focus();
+    }
+    public function focus-add() {
+        plus.take-focus();
+    }
+
+    VerticalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        padding-top: Space.lg;
+        padding-bottom: Space.md;
+        spacing: Space.md;
+        HorizontalLayout {
+            spacing: Space.sm;
+            PageTitle { horizontal-stretch: 1; min-width: 0px; text: "Arrange"; overflow: elide; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    kind: ButtonKind.ghost;
+                    text: "Undo";
+                    enabled: Layout.can-undo;
+                    clicked => {
+                        Layout.undo();
+                        // With nothing left to take back this button goes grey under the keyboard.
+                        if !Layout.can-undo {
+                            root.focus-add();
+                        }
+                    }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { kind: ButtonKind.ghost; text: "Reset"; clicked => { Layout.reset(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                cancel := Button { kind: ButtonKind.ghost; text: "Cancel"; clicked => { Layout.cancel(); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { kind: ButtonKind.primary; text: "Done"; clicked => { Layout.done(); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: Space.md;
+            Segmented {
+                horizontal-stretch: 0;
+                width: 172px;
+                label: "What to arrange";
+                options: ["Home", "Tray panel"];
+                current: Layout.of-panel ? 1 : 0;
+                chosen(index) => { Layout.choose-surface(index); }
+            }
+            plus := Button { icon: Icons.plus; text: "Add"; clicked => { root.add(); } }
+            if Layout.of-panel: Rectangle { horizontal-stretch: 1; }
+            if !Layout.of-panel: HorizontalLayout {
+                horizontal-stretch: 1;
+                spacing: 10px;
+                Muted {
+                    horizontal-stretch: 1;
+                    text: "Headline and lights off";
+                    horizontal-alignment: right;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                VerticalLayout {
+                    horizontal-stretch: 0;
+                    alignment: center;
+                    Switch {
+                        label: "Show the headline and All lights off at the top of Home";
+                        checked: Layout.summary;
+                        toggled(on) => { Layout.set-summary(on); }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        y: parent.height - 1px;
+        height: 1px;
+        background: Theme.border-default.with-alpha(0.5);
+    }
+}
+
+/// Fixed beneath the grid: the name and the rest of the widget being worked on, or how to begin.
+export component WidgetBar {
+    // The keyboard is done here and goes back to the widget.
+    callback left();
+
+    public function take-focus() {
+        if Layout.can-rename {
+            field.take-focus();
+        }
+    }
+
+    height: 60px;
+    Rectangle { background: Theme.surface-raised; }
+    Rectangle {
+        y: 0px;
+        height: 1px;
+        background: Theme.border-default.with-alpha(0.7);
+    }
+    HorizontalLayout {
+        padding-left: Space.xl;
+        padding-right: Space.xl;
+        spacing: Space.md;
+        if Layout.selected < 0: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Caption {
+                text: "Drag a widget to move it, or its corner to change its size. With the keyboard, use the arrows, Shift and the arrows, F2 to rename and Delete to remove.";
+                font-size: Theme.size-caption + 1px;
+                wrap: word-wrap;
+            }
+        }
+        if Layout.selected >= 0 && !Layout.can-rename: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Strong { text: Layout.own-name; overflow: elide; }
+            Caption { text: Layout.kind-name; overflow: elide; }
+        }
+        if Layout.selected >= 0 && Layout.can-rename && Layout.hours < 0: Muted {
+            horizontal-stretch: 0;
+            text: "Name";
+            vertical-alignment: center;
+        }
+        // Kept while hidden, because a name being typed is saved as the keyboard leaves it.
+        VerticalLayout {
+            visible: Layout.selected >= 0 && Layout.can-rename;
+            horizontal-stretch: self.visible ? 1 : 0;
+            max-width: self.visible ? 420px : 0px;
+            alignment: center;
+            field := Field {
+                min-width: 0px;
+                enabled: Layout.can-rename;
+                label: "Name of this widget";
+                placeholder: Layout.own-name;
+                text <=> Layout.name;
+                accepted(text) => {
+                    Layout.commit-name();
+                    root.left();
+                }
+                key(event) => {
+                    if event.text == Key.Escape {
+                        Layout.revert-name();
+                        root.left();
+                        return accept;
+                    }
+                    reject
+                }
+                changed has-focus => {
+                    if !self.has-focus {
+                        Layout.commit-name();
+                    }
+                }
+            }
+        }
+        if Layout.hours >= 0: VerticalLayout {
+            alignment: center;
+            Segmented {
+                width: 186px;
+                label: "How far back the graph looks";
+                options: ["Day", "3 days", "Week"];
+                current: Layout.hours;
+                chosen(index) => { Layout.set-hours(index); }
+            }
+        }
+        if Layout.selected >= 0: Rectangle { horizontal-stretch: Layout.can-rename ? 0.01 : 0; }
+        if Layout.selected >= 0: VerticalLayout {
+            horizontal-stretch: 0;
+            alignment: center;
+            Button { kind: ButtonKind.danger; text: "Remove"; clicked => { Layout.remove(Layout.selected); } }
+        }
+    }
+}
+
+/// The outline of the tray panel, around its widgets while they are arranged.
+export component PanelFrame {
+    in property <length> head: 54px;
+    Rectangle {
+        border-radius: Theme.flyout-radius;
+        background: Theme.surface-base;
+        border-width: Theme.stroke;
+        border-color: Theme.accent.with-alpha(0.28);
+        drop-shadow-blur: Theme.shadow-blur;
+        drop-shadow-offset-y: Theme.shadow-depth;
+        drop-shadow-color: Theme.shadow;
+        HorizontalLayout {
+            y: 0px;
+            height: root.head;
+            padding-left: Space.lg;
+            spacing: Space.md;
+            opacity: 0.6;
+            VerticalLayout { alignment: center; Mark { size: 22px; } }
+            Wordmark { horizontal-stretch: 1; font-size: 12px; vertical-alignment: center; }
+        }
+    }
+}

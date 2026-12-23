@@ -1,0 +1,411 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "theme.slint";
+import { App, House, Browser, Details, Appearance, Settings, Toasts, Confirm, Link } from "state.slint";
+import { Shortcuts } from "state/shortcuts.slint";
+import { Layout } from "state/layout.slint";
+import { Welcome } from "state/welcome.slint";
+import { Pins } from "state/pins.slint";
+import { ThemeTools } from "state/theme-tools.slint";
+import { Updates } from "state/updates.slint";
+import { Notices } from "state/notices.slint";
+import { Glyph, Mark, Icons, Gesture, Gestures } from "components/glyph.slint";
+import { BodyText, Caption, Wordmark } from "components/type.slint";
+import { Pressable, Hands } from "components/pressable.slint";
+import { Sky } from "components/sky.slint";
+import { PanelWindow, StatusLine } from "panel.slint";
+import { HomePage } from "pages/home.slint";
+import { EverythingPage } from "pages/everything.slint";
+import { ShortcutsPage } from "pages/shortcuts.slint";
+import { AppearancePage } from "pages/appearance.slint";
+import { SettingsPage } from "pages/settings.slint";
+import { AboutPage } from "pages/about.slint";
+import { DetailsSheet } from "pages/details.slint";
+import { ToastHost, ConfirmDialog } from "components/overlays.slint";
+import { WelcomePage } from "pages/welcome.slint";
+import { TourOverlay } from "components/tour.slint";
+import { NoticeStrip } from "components/notice.slint";
+
+export { Theme, Gestures, Icons, App, House, Browser, Details, Appearance, Settings, Toasts, Confirm, PanelWindow }
+export { Shortcuts, Layout, Welcome, Pins, ThemeTools, Updates, Notices, Hands }
+
+component NavItem {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> current;
+    // Why the page is worth a look, when it is.
+    in property <string> news;
+    out property <bool> focused: press.focused;
+    callback chosen();
+    height: 40px;
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-description: root.news;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.current;
+    accessible-action-default => { root.chosen(); }
+    Rectangle {
+        border-radius: Theme.radius-md;
+        background: Theme.surface-highest.with-alpha(press.hovered && !root.current ? 0.55 : 0);
+        animate background { duration: Theme.hover; easing: ease-out; }
+        Glyph {
+            x: 14px;
+            size: 19px;
+            commands: root.icon;
+            colour: root.current ? Theme.text-accent : press.hovered ? Theme.text-primary : Theme.text-muted;
+            at: gesture.at;
+            vigour: gesture.vigour;
+        }
+        BodyText {
+            x: 46px;
+            width: parent.width - 58px;
+            text: root.text;
+            overflow: elide;
+            font-size: Theme.size-body + 0.5px;
+            font-weight: root.current ? 600 : 500;
+            color: root.current ? Theme.text-accent : press.hovered ? Theme.text-primary : Theme.text-muted;
+        }
+        if root.news != "": Rectangle {
+            x: parent.width - 22px;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.info;
+        }
+    }
+    press := Pressable { activated => { root.chosen(); } }
+
+    gesture := Gesture { subject: root.current; near: press.hovered; }
+}
+
+component CaptionButton {
+    in property <string> icon;
+    in property <string> label;
+    in property <bool> closes;
+    callback clicked();
+    width: 46px;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    Rectangle {
+        background: root.closes ? Theme.danger.with-alpha(touch.has-hover ? 1 : 0)
+            : Theme.surface-highest.with-alpha(touch.has-hover ? 0.8 : 0);
+        animate background { duration: Theme.hover; easing: ease-out; }
+        Glyph {
+            size: 17px;
+            commands: root.icon;
+            colour: touch.has-hover ? (root.closes ? Theme.text-inverse : Theme.text-primary) : Theme.text-muted;
+        }
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+/// Shows its children while `shown`, sliding them up a little as they arrive.
+///
+/// Pages are kept rather than rebuilt, so a half-typed address or a scroll position survives a
+/// look at another page.
+component PageSlot {
+    in property <bool> shown;
+    width: 100%;
+    height: 100%;
+    property <float> t: root.shown ? 1 : 0;
+    animate t { duration: root.shown ? Theme.page : 0ms; easing: linear; }
+    property <float> risen: Theme.ease(root.t);
+    visible: root.shown;
+    Rectangle {
+        y: (1 - root.risen) * 12px;
+        width: 100%;
+        height: 100%;
+        opacity: root.t;
+        @children
+    }
+}
+
+export component MainWindow inherits Window {
+    title: "Fate Takes You Home";
+    icon: @image-url("../../../src/FateTakesYouHome/Assets/Icons/mark-128.png");
+    no-frame: true;
+    resize-border-width: App.maximised ? 0px : 6px;
+    background: Theme.surface-base;
+    default-font-family: Theme.font-body;
+    default-font-size: Theme.size-body;
+    preferred-width: 1120px;
+    preferred-height: 760px;
+    min-width: 760px;
+    min-height: 520px;
+    // A strip about to go has the keyboard, which then has to be sent elsewhere.
+    out property <bool> on-file-notice: file-notice.focused;
+    out property <bool> on-house-notice: house-notice.focused;
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if Confirm.open {
+                if event.text == Key.Escape {
+                    Confirm.answer(false);
+                    return accept;
+                }
+                if event.text == Key.Tab || event.text == Key.Backtab {
+                    confirm.next(event.text == Key.Backtab);
+                    return accept;
+                }
+                if event.modifiers.control {
+                    return accept;
+                }
+                return reject;
+            }
+            if Welcome.open || Welcome.touring {
+                if event.text == Key.Escape {
+                    if Welcome.touring {
+                        Welcome.end-tour(false);
+                    } else if Welcome.step == 3 && Welcome.query != "" {
+                        // As in every other search: the first Esc empties it.
+                        Welcome.query = "";
+                        Welcome.find("");
+                        welcome.take-focus();
+                    } else {
+                        Welcome.leave();
+                    }
+                    return accept;
+                }
+                if Welcome.touring && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                    tour.go(event.text == Key.LeftArrow ? -1 : 1);
+                    return accept;
+                }
+                // The way to a page is through what is on top of it.
+                if event.modifiers.control && (event.text == "k" || event.text == "f" || (event.text >= "1" && event.text <= "6")) {
+                    return accept;
+                }
+                return reject;
+            }
+            if event.modifiers.control && (event.text.to-lowercase() == "k" || event.text.to-lowercase() == "f") {
+                App.go(1);
+                everything.take-focus();
+                return accept;
+            }
+            if event.modifiers.control && event.text >= "1" && event.text <= "6" && event.text.character-count == 1 {
+                // Whatever had the keyboard is about to disappear with its page.
+                keys.focus();
+                App.go(event.text.to-float() - 1);
+                return accept;
+            }
+            if event.modifiers.alt && !event.modifiers.control && (event.text == Key.LeftArrow || event.text == Key.RightArrow) {
+                if event.text == Key.LeftArrow {
+                    App.back();
+                } else {
+                    App.forward();
+                }
+                return accept;
+            }
+            if event.text == Key.Escape && Details.open {
+                Details.close();
+                return accept;
+            }
+            reject
+        }
+
+        Sky { awake: App.awake && !Welcome.open; }
+
+        // ------------------------------------------------------------- navigation
+        rail := Rectangle {
+            x: Space.md;
+            y: Space.titlebar + Space.sm;
+            width: Space.rail;
+            height: parent.height - self.y - Space.md;
+            accessible-role: tab-list;
+            accessible-label: "Pages";
+
+            // One plate for all of them, so it travels rather than blinking from place to place.
+            Rectangle {
+                y: App.page * 44px;
+                height: 40px;
+                border-radius: Theme.radius-md;
+                background: @linear-gradient(90deg, Theme.accent.with-alpha(0.2) 0%, Theme.accent.with-alpha(0.07) 100%);
+                border-width: Theme.stroke;
+                border-color: Theme.accent.with-alpha(0.38);
+                animate y { duration: Theme.motion ? 260ms : 0ms; easing: cubic-bezier(0.2, 0.7, 0.3, 1); }
+                Rectangle {
+                    x: 0px;
+                    y: 11px;
+                    width: 3px;
+                    height: 18px;
+                    border-radius: 1.5px;
+                    background: Theme.accent-hover;
+                }
+            }
+            for item[index] in [
+                { icon: Icons.home, text: "Home" },
+                { icon: Icons.everything, text: "Everything" },
+                { icon: Icons.shortcuts, text: "Shortcuts" },
+                { icon: Icons.appearance, text: "Appearance" },
+                { icon: Icons.settings, text: "Settings" },
+                { icon: Icons.help, text: "About" },
+            ]: nav := NavItem {
+                y: index * 44px;
+                width: parent.width;
+                icon: item.icon;
+                text: item.text;
+                current: App.page == index;
+                news: index == 5 && Updates.marked ? "There is something new" : "";
+                chosen => {
+                    // By mouse the keyboard was somewhere on the page that is going.
+                    if !nav.focused {
+                        keys.focus();
+                    }
+                    App.go(index);
+                }
+            }
+
+            VerticalLayout {
+                y: parent.height - self.height;
+                height: self.preferred-height;
+                padding-left: 14px;
+                padding-right: Space.sm;
+                spacing: 6px;
+                StatusLine { }
+                Caption {
+                    text: (App.demo ? "Invented house · " : "") + "Version " + App.version;
+                    color: Theme.text-faint;
+                    overflow: elide;
+                }
+            }
+        }
+
+        // ------------------------------------------------------------- what is wrong
+        notices := VerticalLayout {
+            x: stage.x + Space.xl;
+            y: Space.titlebar;
+            width: stage.width - 2 * Space.xl;
+            height: self.preferred-height;
+            file-notice := NoticeStrip {
+                shown: Notices.unsaved && !Welcome.open;
+                title: Notices.file;
+                detail: Notices.file-reason;
+                first: Notices.can-save-again ? "Try again" : "";
+                first-pressed => { Notices.save-again(); }
+            }
+            house-notice := NoticeStrip {
+                // Home and Settings have a card each that says how to begin.
+                property <bool> not-begun: !App.configured && App.page != 0 && App.page != 4;
+                shown: (Notices.cut-off || self.not-begun) && !Welcome.open;
+                hue: !App.configured ? Theme.info : Notices.refused ? Theme.danger : Theme.warning;
+                title: App.configured ? Notices.outage : "No Home Assistant yet";
+                detail: App.configured ? Notices.outage-reason : "Add its address and an access token in Settings, and your house appears here.";
+                first: App.page != 4 ? "Settings" : "";
+                second: App.configured ? "Reconnect" : "";
+                first-pressed => { App.visit(4); }
+                second-pressed => { Notices.reconnect(); }
+            }
+        }
+
+        // ------------------------------------------------------------- pages
+        stage := Rectangle {
+            x: rail.x + rail.width + Space.md;
+            y: Space.titlebar + notices.height;
+            width: parent.width - self.x;
+            height: parent.height - self.y;
+            clip: true;
+            PageSlot { shown: App.page == 0; HomePage { width: 100%; height: 100%; } }
+            PageSlot { shown: App.page == 1; everything := EverythingPage { width: 100%; height: 100%; } }
+            PageSlot { shown: App.page == 2; ShortcutsPage { width: 100%; height: 100%; } }
+            PageSlot { shown: App.page == 3; appearance := AppearancePage { width: 100%; height: 100%; } }
+            PageSlot { shown: App.page == 4; SettingsPage { width: 100%; height: 100%; } }
+            PageSlot { shown: App.page == 5; AboutPage { width: 100%; height: 100%; } }
+
+            // A strip that comes or goes moves the page under the pointer, often just as the house
+            // is back and its tiles work again. A press already on its way would switch the device
+            // that is there now, so for a moment none is taken. The keyboard goes by what has the
+            // focus, and is left alone.
+            property <bool> shifting;
+            property <bool> cut-off: Notices.cut-off;
+            property <bool> unsaved: Notices.unsaved;
+            changed cut-off => { self.shift(); }
+            changed unsaved => { self.shift(); }
+            function shift() {
+                self.shifting = true;
+                settling.restart();
+            }
+            // Longer than the move itself, which takes no time at all without motion.
+            settling := Timer {
+                interval: Theme.page + 500ms;
+                running: stage.shifting;
+                triggered => { stage.shifting = false; }
+            }
+            if stage.shifting: TouchArea { }
+        }
+
+        sheet := DetailsSheet { width: 100%; height: 100%; }
+        welcome := WelcomePage { width: 100%; height: 100%; }
+        tour := TourOverlay {
+            width: 100%;
+            height: 100%;
+            spots: [
+                { x: rail.x, y: rail.y, width: rail.width, height: 6 * 44px - 4px },
+                { x: rail.x, y: rail.y + 44px, width: rail.width, height: 40px },
+                everything.search-spot,
+                everything.first-spot,
+                { x: rail.x, y: rail.y + 3 * 44px, width: rail.width, height: 40px },
+                { x: rail.x, y: rail.y + rail.height - 46px, width: rail.width, height: 46px },
+            ];
+        }
+        confirm := ConfirmDialog { width: 100%; height: 100%; }
+        ToastHost { width: 100%; height: 100%; left => { root.take-focus(); } }
+
+        // ------------------------------------------------------------- title bar
+        // Over the sheet and the dialog, so the window can still be moved and closed under either.
+        bar := Rectangle {
+            x: 0px;
+            y: 0px;
+            height: Space.titlebar;
+            TouchArea {
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                        App.drag();
+                    }
+                }
+                double-clicked => { App.maximise(); }
+            }
+            HorizontalLayout {
+                padding-left: 22px;
+                spacing: Space.md;
+                VerticalLayout {
+                    alignment: center;
+                    Mark { size: 22px; }
+                }
+                Wordmark { vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+                CaptionButton { icon: Icons.minimise; label: "Minimise"; clicked => { App.minimise(); } }
+                CaptionButton {
+                    icon: App.maximised ? Icons.restore : Icons.maximise;
+                    label: App.maximised ? "Restore" : "Maximise";
+                    clicked => { App.maximise(); }
+                }
+                CaptionButton { icon: Icons.close; label: "Close"; closes: true; clicked => { App.dismiss(); } }
+            }
+        }
+
+        // The window's own edge, since it has no frame from Windows.
+        if !App.maximised: Rectangle {
+            border-width: Theme.stroke;
+            border-radius: 8px;
+            border-color: Theme.accent.with-alpha(0.22);
+        }
+    }
+
+    /// Puts the keyboard in whatever is on top.
+    public function take-focus() {
+        if Confirm.open {
+            confirm.take-focus();
+        } else if Welcome.open {
+            welcome.take-focus();
+        } else if Welcome.touring {
+            tour.take-focus();
+        } else if Details.open {
+            sheet.take-focus();
+        } else if ThemeTools.editing && App.page == 3 {
+            appearance.take-focus();
+        } else {
+            keys.focus();
+        }
+    }
+}

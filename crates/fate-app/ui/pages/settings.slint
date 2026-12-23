@@ -1,0 +1,169 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../theme.slint";
+import { App, Settings } from "../state.slint";
+import { Updates } from "../state/updates.slint";
+import { Icons, Glyph } from "../components/glyph.slint";
+import { PageHeading, Strong, Caption, Muted } from "../components/type.slint";
+import { Button, ButtonKind, Card, Field, SettingRow, Switch, Select } from "../components/controls.slint";
+import { Scroller } from "../components/scroller.slint";
+import { PinnedItems } from "../components/pinned-items.slint";
+
+component Labelled {
+    in property <string> label;
+    in property <string> hint;
+    VerticalLayout {
+        spacing: 6px;
+        Strong { text: root.label; }
+        @children
+        if root.hint != "": Caption { text: root.hint; font-size: Theme.size-caption + 1px; wrap: word-wrap; }
+    }
+}
+
+export component SettingsPage {
+    Scroller {
+        width: 100%;
+        height: 100%;
+        inset: Space.xl;
+        gap: Space.lg;
+        PageHeading { title: "Settings"; }
+
+        Card {
+            title: "Home Assistant";
+            detail: "The address of your instance, and a Long-Lived Access Token from your profile page.";
+
+            Labelled {
+                label: "Server address";
+                hint: "For example http://homeassistant.local:8123. Use https only if you have set TLS up.";
+                Field {
+                    label: "Server address";
+                    placeholder: "http://homeassistant.local:8123";
+                    text <=> Settings.server;
+                    edited(text) => { Settings.address-edited(); }
+                }
+            }
+            Labelled {
+                label: "Access token";
+                hint: Settings.other-address && Settings.token == ""
+                    ? "The stored token was saved for another address and is not sent to this one. Paste a token made at this address."
+                    : Settings.token-hint;
+                Field {
+                    label: "Access token";
+                    placeholder: "Paste a new token to replace the stored one";
+                    secret: true;
+                    text <=> Settings.token;
+                }
+            }
+            SettingRow {
+                last: true;
+                title: "Accept self-signed certificates";
+                detail: "Only for a certificate you issued yourself on your own network. It turns off the check that would catch an intercepted connection.";
+                Switch {
+                    label: "Accept self-signed certificates";
+                    checked: Settings.self-signed;
+                    toggled(on) => { Settings.self-signed = on; }
+                }
+            }
+            HorizontalLayout {
+                spacing: Space.sm;
+                Button {
+                    kind: ButtonKind.primary;
+                    text: "Save and connect";
+                    enabled: Settings.server != "";
+                    clicked => { Settings.save(); }
+                }
+                Button {
+                    text: Settings.testing ? "Testing" : "Test connection";
+                    enabled: !Settings.testing && Settings.server != "";
+                    clicked => { Settings.test(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                Button { kind: ButtonKind.ghost; text: "Forget token"; clicked => { Settings.forget-token(); } }
+            }
+            if Settings.result != "": HorizontalLayout {
+                spacing: Space.sm;
+                VerticalLayout {
+                    alignment: start;
+                    padding-top: 2px;
+                    Glyph {
+                        size: 16px;
+                        commands: Settings.result-ok ? Icons.check : Icons.warning;
+                        colour: Settings.result-ok ? Theme.success : Theme.danger;
+                    }
+                }
+                Muted {
+                    horizontal-stretch: 1;
+                    text: Settings.result;
+                    wrap: word-wrap;
+                    accessible-live-region: polite;
+                }
+            }
+        }
+
+        Card {
+            title: "Startup and tray";
+            gap: Space.xs;
+            SettingRow {
+                title: "Start with Windows";
+                detail: "Straight into the tray when you sign in. No administrator rights needed.";
+                Switch { label: "Start with Windows"; checked: Settings.autostart; toggled(on) => { Settings.set-autostart(on); } }
+            }
+            SettingRow {
+                title: "Check for updates";
+                detail: "Asks GitHub once a day. Nothing is installed until you say so, on the About page.";
+                Switch { label: "Check for updates"; checked: Updates.automatic; toggled(on) => { Updates.set-automatic(on); } }
+            }
+            SettingRow {
+                title: "Close to the tray";
+                detail: "Closing the window keeps the app beside the clock.";
+                Switch { label: "Close to the tray"; checked: Settings.close-to-tray; toggled(on) => { Settings.set-close-to-tray(on); } }
+            }
+            SettingRow {
+                title: "Keep the panel open";
+                detail: "The tray panel stays until you close it, instead of leaving when you press somewhere else.";
+                Switch { label: "Keep the panel open"; checked: Settings.keep-panel-open; toggled(on) => { Settings.set-keep-panel-open(on); } }
+            }
+            SettingRow {
+                title: "Double-click the tray icon";
+                detail: "A single click always opens the panel.";
+                Select {
+                    label: "Double-click the tray icon";
+                    options: ["Do nothing", "Open the panel", "Open the full window", "Run the default pin"];
+                    current: Settings.double-click;
+                    chosen(index) => { Settings.set-double-click(index); }
+                }
+            }
+            SettingRow {
+                last: true;
+                title: "Middle-click the tray icon";
+                Select {
+                    label: "Middle-click the tray icon";
+                    options: ["Do nothing", "Open the panel", "Open the full window", "Run the default pin"];
+                    current: Settings.middle-click;
+                    chosen(index) => { Settings.set-middle-click(index); }
+                }
+            }
+        }
+
+        PinnedItems { }
+
+        Card {
+            title: "Files";
+            gap: Space.md;
+            Muted { text: Settings.folder; wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Space.sm;
+                Button { text: "Open the settings folder"; clicked => { Settings.open-folder(); } }
+                Button { text: "Open the log"; clicked => { Settings.open-log(); } }
+            }
+            SettingRow {
+                last: true;
+                title: "Verbose logging";
+                detail: "Writes more in the log, for finding out what is going wrong. The access token is never written.";
+                Switch { label: "Verbose logging"; checked: Settings.verbose; toggled(on) => { Settings.set-verbose(on); } }
+            }
+        }
+    }
+}

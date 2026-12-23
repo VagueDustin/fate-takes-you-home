@@ -1,0 +1,166 @@
+// Copyright © 2026 VagueDustin Enterprises
+// SPDX-License-Identifier: AGPL-3.0-or-later
+
+import { Theme, Space } from "../../theme.slint";
+import { ThemeTools, AdviceData } from "../../state/theme-tools.slint";
+import { Icons, Glyph } from "../../components/glyph.slint";
+import { PageTitle, BodyText, Strong, Muted, Caption } from "../../components/type.slint";
+import { Button, ButtonKind, Card, Switch } from "../../components/controls.slint";
+import { Tile } from "../../components/tile.slint";
+
+/// A dot with its word, for the colours that say how things are.
+component Dot {
+    in property <string> text;
+    in property <color> hue;
+    HorizontalLayout {
+        spacing: 6px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: 9px; height: 9px; border-radius: 4.5px; background: root.hue; }
+        }
+        Caption { text: root.text; vertical-alignment: center; }
+    }
+}
+
+/// A little of everything the app is made of, working, so that a change can be tried and not only
+/// looked at.
+export component ThemePreview {
+    // Only the lamp and its buttons, for where there is little room.
+    in property <bool> short;
+    in property <color> live;
+    property <bool> lit: true;
+    property <float> level: 62;
+
+    accessible-role: groupbox;
+    accessible-label: "Preview";
+
+    Rectangle {
+        border-radius: Theme.flyout-radius;
+        background: Theme.surface-base;
+        border-width: Theme.stroke;
+        border-color: Theme.accent.with-alpha(0.28);
+        clip: true;
+        Image {
+            width: 100%;
+            height: 100%;
+            source: Theme.sky-image;
+            image-fit: cover;
+        }
+    }
+    VerticalLayout {
+        padding: Space.lg;
+        spacing: Space.md;
+        if !root.short: VerticalLayout {
+            spacing: Space.xs;
+            PageTitle { text: "Great hall"; font-size: Theme.size-title; overflow: elide; }
+            Muted { text: "Six lamps lit and one door open."; wrap: word-wrap; }
+        }
+        Tile {
+            arriving: false;
+            data: {
+                id: "preview",
+                name: "Chandelier",
+                state: root.lit ? round(root.level) + "% bright" : "Off",
+                glyph: Icons.power,
+                on: root.lit,
+                interactive: true,
+                slider: true,
+                level: root.lit ? root.level : 0,
+                level-name: "brightness",
+            };
+            tapped => { root.lit = !root.lit; }
+            dragged(value) => {
+                root.level = value;
+                root.lit = value > 0;
+            }
+        }
+        if !root.short: Rectangle {
+            height: 38px;
+            border-radius: Theme.radius-md;
+            background: Theme.surface-sunken;
+            border-width: Theme.stroke;
+            border-color: Theme.border-default;
+            BodyText { x: Space.md; text: "A hint in an empty field"; color: Theme.text-faint; }
+        }
+        HorizontalLayout {
+            spacing: Space.sm;
+            alignment: start;
+            Button { kind: ButtonKind.primary; text: "Light all"; clicked => { root.lit = true; } }
+            Button { text: "Dim"; clicked => { root.level = 20; root.lit = true; } }
+            Button { kind: ButtonKind.danger; text: "Off"; clicked => { root.lit = false; } }
+        }
+        if !root.short: HorizontalLayout {
+            spacing: Space.md;
+            BodyText { horizontal-stretch: 1; text: "Chandelier"; color: Theme.text-accent; vertical-alignment: center; }
+            VerticalLayout {
+                alignment: center;
+                Switch { label: "Chandelier"; checked: root.lit; toggled(on) => { root.lit = on; } }
+            }
+        }
+        if !root.short: Rectangle {
+            height: 40px;
+            Dot { x: 0px; y: 0px; width: 33%; height: 16px; text: "Well"; hue: Theme.success; }
+            Dot { x: parent.width * 0.35; y: 0px; width: 33%; height: 16px; text: "Warning"; hue: Theme.warning; }
+            Dot { x: parent.width * 0.7; y: 0px; width: 33%; height: 16px; text: "Wrong"; hue: Theme.danger; }
+            Dot { x: 0px; y: 24px; width: 33%; height: 16px; text: "Working"; hue: Theme.info; }
+            Dot { x: parent.width * 0.35; y: 24px; width: 33%; height: 16px; text: "Live"; hue: root.live; }
+        }
+    }
+}
+
+component AdviceRow {
+    in property <AdviceData> data;
+    callback fixed();
+    HorizontalLayout {
+        padding-top: Space.sm;
+        padding-bottom: Space.sm;
+        spacing: Space.md;
+        VerticalLayout {
+            alignment: start;
+            padding-top: 2px;
+            Glyph { size: 16px; commands: Icons.warning; colour: root.data.serious ? Theme.danger : Theme.warning; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            Strong { text: root.data.title; wrap: word-wrap; }
+            Muted { text: root.data.detail; wrap: word-wrap; }
+        }
+        if root.data.fixable: VerticalLayout {
+            alignment: center;
+            Button { text: "Fix"; clicked => { root.fixed(); } }
+        }
+    }
+}
+
+/// What the checker says about the theme as it stands, with a button wherever it knows the answer.
+export component Checks {
+    VerticalLayout {
+        Card {
+            inset: Space.lg;
+            gap: Space.xs;
+            HorizontalLayout {
+                spacing: Space.sm;
+                VerticalLayout {
+                    alignment: center;
+                    Glyph {
+                        size: 16px;
+                        commands: ThemeTools.advice.length == 0 ? Icons.check : Icons.warning;
+                        colour: ThemeTools.advice.length == 0 ? Theme.success : Theme.warning;
+                    }
+                }
+                Strong { horizontal-stretch: 1; text: ThemeTools.verdict; vertical-alignment: center; wrap: word-wrap; }
+                if ThemeTools.advice.length > 1: Button { text: "Fix all"; clicked => { ThemeTools.fix-all(); } }
+            }
+            for item[index] in ThemeTools.advice: AdviceRow {
+                data: item;
+                fixed => { ThemeTools.fix(index); }
+            }
+            if ThemeTools.advice.length == 0: Muted {
+                text: "Text, the accent and filled buttons all have enough contrast.";
+                wrap: word-wrap;
+            }
+        }
+    }
+}
