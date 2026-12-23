@@ -6,6 +6,40 @@ Notable changes to Fate Takes You Home. The format follows
 
 ## [Unreleased]
 
+## [1.0.0] (2026-12-23)
+
+Version one. I rebuilt the whole app as a native Rust program: a smaller download, a quicker
+start, and every page redrawn. It updates an existing install in place and keeps your server, token,
+pins, layouts, shortcuts and themes. The settings file from before is also kept beside the new one,
+as `settings.json.before-1.0.0`.
+
+### Added
+
+- **A details sheet for every device.** Colour, white temperature, modes, fan speed, targets, and the
+  last day of a sensor as a graph.
+- **Rooms on the Home page**, lit when something in them is on.
+- **Ask before running for any device**, pinned or not. It holds for its tile, its sheet, its sliders
+  and its shortcuts, and the question names what will be sent.
+- **A guided setup** that can look for Home Assistant on your network, and a tour of the real pages.
+- **Undo in the theme editor**, with a live preview and advice on what is hard to read.
+- **Back and forward**, with Alt and the arrow keys or the side buttons of a mouse.
+
+### Changed
+
+- **Every page is redrawn** with one set of controls, and the icons have new movements of their own.
+- **Home and the tray panel are arranged in place.** Arrange turns the page itself into the editor, by
+  mouse or by keyboard.
+- **Search matches every word** you type, anywhere in a name, a room or an id, with the best match
+  first.
+- **A shortcut for a single door may unlock it**, and always asks first.
+- **Updates are checked more strictly**: the installer's size and SHA-256, and its signature once
+  there is one.
+
+### Removed
+
+- **Corner brackets, film grain, ambient motion and the acrylic and mica backdrops.** A theme that
+  asks for them still loads, and is drawn without them. The theme editor says so.
+
 ## [0.6.1] (2026-11-12)
 
 A security update for the runtime the app carries. Nothing about how it looks or behaves is meant
@@ -519,7 +553,8 @@ First release.
 - **No variable font support**, because WPF has none. The bundled faces are static instances.
 - Themes change how things look, not what is there. There is no plugin surface for new controls.
 
-[Unreleased]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/VagueDustin/fate-takes-you-home/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.6.1...v1.0.0
 [0.6.1]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.4.1...v0.5.0
