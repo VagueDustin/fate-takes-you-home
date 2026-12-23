@@ -419,3 +419,21 @@ Worth knowing before you spend an afternoon on something that cannot work.
 - **Animation durations are read at the moment an animation starts.** A theme change takes effect
   on the next interaction, not mid-flight.
 - **A theme cannot add controls or change layout.** It changes how things look, not what is there.
+
+### Since version 1.0
+
+Themes made for 0.6.1 and earlier still work, with these differences:
+
+- **It does not draw corner brackets, film grain, ambient motion or the `acrylic` and `mica`
+  backdrops.** The settings are read and kept, and the editor's checks say so when a theme asks for
+  one.
+- **It has no use yet for** `proseFamily`, `radiusPill`, `glassmorphism`, `ornateDividers`,
+  `maxConcurrentAnimations`, `hoverLift`, `hoverSheen`, `padding`, `tintOpacity` and
+  `flyoutOpacity`. These are kept as well.
+- **Sizes have an upper limit**, so that a mistyped number cannot make the window unusable: type at
+  twice FATE's size with `scale` included, radii at 40, `strokeThickness` at 4, letter spacing
+  between -0.1 and 0.5, `flyoutMargin` and `shadowBlur` at 100, `shadowDepth` at 100 either way,
+  and `flyoutTravel` at 200 either way.
+- **Only the first 8 layers of `depthWash` are drawn.**
+- **A file over 1 MB is not read as a theme**, and an import has to say something about looks.
+- **A see-through surface is checked over the page behind it**, and not over black.

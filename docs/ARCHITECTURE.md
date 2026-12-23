@@ -1,5 +1,8 @@
 # Architecture
 
+> This describes the .NET app that shipped up to version 0.6.1, kept under `src/`. The app that ships
+> now is the Rust one: see [RUST.md](RUST.md).
+
 How the code is put together, and the reasoning behind the parts that are not obvious.
 
 - [Shape](#shape)

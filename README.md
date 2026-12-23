@@ -1,13 +1,13 @@
 <div align="center">
 
-<img src="src/FateTakesYouHome/Assets/Icons/mark-256.png" width="112" alt="Fate Takes You Home">
+<img src="src/FateTakesYouHome/Assets/Icons/mark-256.png" width="104" alt="">
 
 # Fate Takes You Home
 
 **Your lights, scenes and automations, one click from the taskbar, so the house is ready before you are.**
 
-A native Windows tray application for Home Assistant. No Chromium, no web view, no background
-server. One executable that lives beside the clock.
+A native Windows app for [Home Assistant](https://www.home-assistant.io), written in Rust.
+It lives beside the clock. There is no browser inside it and nothing to install on your server.
 
 <a href="https://github.com/VagueDustin/fate-takes-you-home/releases/latest"><img alt="Download the latest release" src="https://img.shields.io/github/v/release/VagueDustin/fate-takes-you-home?style=for-the-badge&label=Download&labelColor=16213E&color=D4AF37"></a>
 
@@ -17,138 +17,134 @@ server. One executable that lives beside the clock.
 <a href="https://github.com/VagueDustin/fate-takes-you-home/actions/workflows/build.yml?query=branch%3Amain"><img alt="Build status on main" src="https://img.shields.io/github/actions/workflow/status/VagueDustin/fate-takes-you-home/build.yml?branch=main&label=build&labelColor=16213E"></a>
 <a href="LICENSE"><img alt="Licence" src="https://img.shields.io/badge/licence-AGPL--3.0-D4AF37?labelColor=16213E"></a>
 <img alt="Windows 10 and 11" src="https://img.shields.io/badge/Windows-10%20%7C%2011-D4AF37?labelColor=16213E">
-<img alt=".NET 10" src="https://img.shields.io/badge/.NET-10-D4AF37?labelColor=16213E">
+<img alt="Written in Rust" src="https://img.shields.io/badge/Rust-native-D4AF37?labelColor=16213E">
 
-**MSI** for a normal install with Start menu entry and one-click updates ·
-**portable zip** to run from any folder without installing
+<img src="docs/images/hero.png" alt="The Home page with its tiles and rooms, and the tray panel open beside it">
 
 </div>
 
----
+Home Assistant already knows how to run your house. I wanted to reach it without opening a browser
+tab, so I made this: an icon beside the clock that opens a panel with the handful of things I
+actually touch, and a full window for everything else.
 
-## What it is
+> **Version 1.0 is a complete rebuild.** The app used to be written in C#. If you have an older
+> version, it will offer you this one, and your server, token, pins, layouts, shortcuts and themes
+> stay as they are.
 
-Home Assistant already knows how to run your house. What it does not have is a way to reach it
-that costs less than opening a browser tab. This is that: a notification-area icon that opens a
-panel next to itself, with the handful of things you actually touch.
+## What you get
 
-- **Click the tray icon** and a panel slides out of it, anchored to the icon, sized to its
-  contents. Everything you pinned is in it: lights, switches, scenes, scripts, automations,
-  covers, locks, media players and sensors.
-- **Double click** for the full window: browse every entity Home Assistant knows about, grouped by
-  room, search it by name, entity id or room, and pin what you use.
-- **Arrange both surfaces like a phone.** The Layout page is a drag-and-resize widget grid. A
-  widget can be an entity's tile, a one-action button (press an entity, or turn every light off),
-  the rooms grid with lit rooms first, the whole-house activity counts, or a history graph of any
-  numeric sensor.
-- **Keys that work from anywhere.** The Shortcuts page holds the system-wide keys: four for the
-  app itself (open the panel, open the window, all lights off, run your default pin) and as many
-  device shortcuts as you like. A device shortcut switches, dims, pauses or mutes the devices you
-  choose, singly or as a group that acts as one.
-- **It looks like the house style**, and every colour, corner and animation in it is a value you
-  can change. Thirteen themes ship in the box; the sky twinkles, and now and then a star falls.
-- **It keeps itself current**: a once-a-day check against this repository's releases offers new
-  versions with one click, and never installs without it.
+<table>
+<tr>
+<td width="50%"><img src="docs/images/details.png" alt="A heating details sheet with its target and modes"></td>
+<td width="50%"><img src="docs/images/shortcuts.png" alt="The Shortcuts page with keys for several devices"></td>
+</tr>
+<tr>
+<td valign="top"><strong>Every control a device has.</strong> Click the dots on a tile for its sheet: colour and white
+temperature, heating modes and targets, fan speed, presets, and the last day of a sensor as a graph.</td>
+<td valign="top"><strong>Keys that work anywhere in Windows.</strong> Give a key to one lamp or to a whole group that acts as
+one. Hold it to keep dimming. Each shortcut says in a sentence what it will do.</td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/images/arrange.png" alt="A Home page laid out with graphs, buttons, rooms and counts in different sizes"></td>
+<td width="50%"><img src="docs/images/appearance.png" alt="The Appearance page with its themes"></td>
+</tr>
+<tr>
+<td valign="top"><strong>Arrange it in place.</strong> Home and the tray panel are made of tiles, buttons, graphs, rooms and
+counts. Press Arrange, then drag, resize and rename them, by mouse or by keyboard.</td>
+<td valign="top"><strong>Thirteen themes and an editor.</strong> Change every colour, corner and animation with a live
+preview and undo. It tells you when text would be hard to read.</td>
+</tr>
+</table>
 
-Built with WPF on .NET 10. It talks to Home Assistant over the native WebSocket API. No custom
-integration, no HACS component, nothing to install on the server side beyond a Long-Lived Access
-Token you create from your own profile page.
+Also in it:
 
-<!--
-  Screenshots deliberately absent.
+- **Rooms that light up** on the Home page when something in them is on.
+- **Search that finds things.** Type any words from a name, a room or an id, in any order.
+- **It asks before the things you would regret.** Opening a locked door always asks, and you can switch
+  the question on for any device.
+- **A setup that does the looking.** It can find Home Assistant on your network, then shows you around
+  the real pages.
+- **Icons with movements of their own**, a sky that twinkles, and one setting that stills all of it.
+- **Usable from the keyboard** throughout, with a name on every control for screen readers.
 
-  A screenshot of this application is a photograph of somebody's house: entity names, room names,
-  the account the automations belong to, the server address, and whatever the sensors happened to
-  read at the time. Shots taken against a live instance do not belong in a public repository.
+<div align="center">
+<img src="docs/images/themes.png" alt="The Home page in six themes: FATE, Daybreak, Crimson, Nord, Rosé Pine and Cyberpunk">
+</div>
 
-  Any screenshots added here must be captured against fabricated data (the fake Home Assistant
-  server in tests/ serves exactly this purpose) and never against a real home.
--->
+<sub>Every picture here is of Fernhollow, a house I made up. You can walk around it yourself without a
+server: run <code>FateTakesYouHome.exe --demo</code>.</sub>
 
-## Requirements
+## Get it
 
-- **Windows 10 (1809 or later) or Windows 11**, 64-bit. Both downloads carry their own .NET
-  runtime, so there is nothing else to install.
-- **A Home Assistant instance this PC can reach**, by IP address, hostname, or through a reverse
-  proxy that passes WebSockets.
-- **A Long-Lived Access Token** from a Home Assistant user. The app can do whatever that user can.
+1. **Download** the MSI from the
+   [latest release](https://github.com/VagueDustin/fate-takes-you-home/releases/latest) and run it.
+   I do not sign it yet, so SmartScreen will warn you: choose *More info*, then *Run anyway*.
+2. **Create a token.** In Home Assistant, open your profile, then Security, then Long-Lived Access
+   Tokens. Copy it, because Home Assistant shows it only once.
+3. **Follow the setup.** It asks for the address and the token, checks that they work, and offers your
+   first pins.
 
-## Getting started
-
-1. **Install it.** Download from the
-   [latest release](https://github.com/VagueDustin/fate-takes-you-home/releases/latest) and run
-   the MSI, or unzip the portable build anywhere and run `FateTakesYouHome.exe`.
-2. **Create a token.** In Home Assistant, open your profile → Security → Long-Lived Access Tokens
-   → *Create Token*. Copy it; Home Assistant will not show it again.
-3. **Point the app at your server.** Settings → server address and token → *Test connection* →
-   *Save and connect*.
-4. **Pin what you use.** Everything → find it → the pin button.
-
-The app walks you through all four the first time it runs, and Help tracks which are actually done.
-
-## Installing, upgrading, removing
+You need 64-bit Windows 10 (1809 or later) or Windows 11, and a Home Assistant that this PC can reach.
+The app can do whatever the user you made the token for can do.
 
 | | MSI | Portable zip |
 | --- | --- | --- |
 | File | `FateTakesYouHome-<version>-win-x64.msi` | `FateTakesYouHome-<version>-portable-win-x64.zip` |
 | Goes to | `C:\Program Files\VagueDustin Enterprises\Fate Takes You Home` | Wherever you unzip it |
-| Needs | An administrator prompt, once per install or upgrade | Nothing |
+| Asks for an administrator | Once per install or update | Never |
 | Start menu entry | Yes | No |
 
-**Upgrading.** Accept the update the app offers, or run a newer MSI over the old one: it replaces
-the installed version in place, closing the running copy first. A portable copy is upgraded by
-replacing its folder. The in-app update always installs the MSI, so a portable copy that accepts
-one becomes an installed copy; to stay portable, turn *Check for updates* off in Settings.
+### Smaller than it was
 
-**Start with Windows** is a setting inside the app (Settings → *Start with Windows*), not part of
-the installer. It writes one value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` for
-your account only, needs no administrator rights, and starts the app with `--tray`. It works for
-the portable build too, and repairs itself if you move the folder.
+| | 0.6.1 (C#) | 1.0 (Rust) |
+| --- | --- | --- |
+| MSI download | 52.6 MB | 14.3 MB |
+| Portable zip | 61.4 MB | 17.1 MB |
+| Installed | 136 MB in 264 files | 41 MB in 3 files |
 
-**Removing.** Turn *Start with Windows* off first, then uninstall from Settings → Apps in Windows
-(or delete the portable folder). The uninstaller does not touch your profile, so your settings,
-themes and logs stay where they are (see [Where things live](#where-things-live)); delete those
-folders too if you want nothing left behind. The Run value is per-user, which is why the
-per-machine uninstaller does not remove it.
+### Updates
+
+Once a day the app asks GitHub whether there is a newer version. If there is, the About page shows
+what is new and offers it. Nothing installs until you say so. It checks the installer's size and
+SHA-256 before it runs it, then starts itself again. You can turn the check off in Settings.
+
+You can also run a newer MSI over the old one. A portable copy that accepts an update becomes an
+installed one, because the update is the MSI. To stay portable, replace the folder instead.
+
+### Start with Windows, and removing it
+
+*Start with Windows* is a switch in Settings. It is for your account only and needs no administrator.
+
+To remove the app, turn that switch off and uninstall it from Settings, Apps in Windows. Your settings,
+themes and logs stay in your profile until you delete them; [where they are](#where-things-live).
 
 ## What it can control
 
-Each pinned entity gets a tile. Tapping the tile does one thing, and some tiles carry a slider
-underneath.
+Tapping a tile does the obvious thing. Its sheet has the rest.
 
-| Domain | Tapping the tile | Also on the tile |
-| --- | --- | --- |
-| `light` | On/off | Brightness slider, for lights that dim |
-| `switch`, `input_boolean`, `siren`, `humidifier`, `water_heater` | On/off | |
-| `fan` | On/off | Speed slider, for fans with speeds; the preset when one is set |
-| `scene` | Activate | |
-| `script` | Run | Whether it is running |
-| `automation` | Trigger it now, skipping its conditions | Whether it is enabled |
-| `button`, `input_button` | Press | |
-| `cover`, `valve` | Open when closed, close when open | Position slider, when the device reports one |
-| `lock` | Lock or unlock | |
-| `climate` | On/off | Mode, current and target temperature |
-| `media_player` | Power on/off | Volume slider; what is playing |
-| `vacuum` | Start, or send it home while it is cleaning | |
-| `number`, `input_number`, `select`, `input_select` | Nothing yet | The current value |
-| `sensor`, `binary_sensor`, `person`, `device_tracker`, `camera`, `update`, `todo` | Read-only | The state, formatted for people (21.5 °C, Open, Detected, Home) |
+| Device | A tap | A slider on the tile | In its sheet |
+| --- | --- | --- | --- |
+| Lights | On or off | Brightness | Colour, white temperature |
+| Switches, helpers, sirens, humidifiers, water heaters | On or off | | |
+| Fans | On or off | Speed | Presets |
+| Climate | On or off | | Target, mode |
+| Covers and valves | Open or close | Position | Open, stop, close |
+| Locks | Lock, or unlock once you have said yes | | Lock, unlock |
+| Media players | On or off | Volume | Play, next, previous, mute |
+| Vacuums | Start, or send home | | Start, pause, dock, locate |
+| Scenes, scripts, buttons | Run | | |
+| Automations | Run now, whatever its conditions say | | Enable or disable |
+| Numbers and selects | | | Set the value |
+| Sensors, people, cameras, updates and to-do lists | | | The state, and a graph for numbers |
 
-Device shortcuts reach a little further: play/pause, pause, next, previous, volume steps and mute
-for media players, brightness steps or a set level for lights, and on, off or toggle for most of
-the domains above, which is how an automation is enabled or disabled from the app. A shortcut can
-lock a door but never unlock one.
-
-Plenty of what Home Assistant can do has no control here yet: colour temperature, colour and
-effects on lights, scene transitions, script variables, cover tilt, climate modes, temperatures,
-fan modes and presets, fan oscillation and presets, media sources, and setting a number or a
-select. Use Home Assistant itself for those. `text` and `input_text` entities are not shown.
+Not there yet: light effects, scene transitions, script variables, cover tilt, fan oscillation and media
+sources. Use Home Assistant itself for those.
 
 ## Themes
 
-The default theme is **FATE**, the VagueDustin house style, navy and gold, at the *charted*
-ornament tier. Twelve more ship with it (Daybreak, Light, Crimson, Midnight, Mono, Terminal,
-Cyberpunk, Dracula, Nord, Gruvbox, One Dark and Rosé Pine), and you can write your own. The
-Appearance page also carries your font choices (they win over every theme).
+The default is **FATE**, my house style in navy and gold. Twelve more come with it: Daybreak, Light,
+Crimson, Midnight, Mono, Terminal, Cyberpunk, Dracula, Nord, Gruvbox, One Dark and Rosé Pine. Make your
+own in the editor, or write one by hand.
 
 A theme is a **patch**, not a document. It declares only what it changes and inherits the rest, so
 the smallest useful theme is six lines:
@@ -170,91 +166,68 @@ backdrop, and every animation duration and easing curve, including how far the p
 it opens and what curve it settles on. There is a full editor with live preview if you would rather
 not write JSON, and a contrast checker that holds a theme to WCAG AA.
 
-See **[docs/THEMING.md](docs/THEMING.md)** for the whole reference.
-
-## Command line
-
-| Argument | Effect |
-| --- | --- |
-| *(none)* | Open the full window |
-| `--panel` | Open the tray panel |
-| `--tray` | Start into the tray with no window. What the autostart entry uses. |
-
-`--panel` works whether or not the app is already running, which is what makes it useful on a
-shortcut: put one on your desktop, open its properties, and assign a shortcut key.
-
-## Updates
-
-The app checks this repository's [Releases](https://github.com/VagueDustin/fate-takes-you-home/releases)
-once a day (Settings → Updates, where it can also be turned off or run on demand). When a newer
-version exists it offers one button: download, verify the size against the release manifest, hand
-the MSI to Windows Installer, and restart. The check is a single anonymous request; nothing about
-you or your house is sent anywhere.
-
-What changed in each version is in **[CHANGELOG.md](CHANGELOG.md)**.
+**[docs/THEMING.md](docs/THEMING.md)** is the whole reference.
 
 ## Privacy
 
-- **It talks to two places**: the Home Assistant address you give it, and, once a day unless you
-  turn it off, GitHub's public releases API to look for an update. No telemetry, no analytics, no
-  account, and it opens no listening ports.
-- **Your access token is encrypted** with Windows data protection, readable only by your Windows
-  account on this PC. A copied or backed-up settings file does not carry a usable token, and the
-  token never appears in the log or on screen beyond its last four characters.
-- **Certificates are checked** on `https` and `wss` addresses. *Accept self-signed certificates*
-  turns that off and is meant only for a network and a certificate you control.
+- **It talks to your Home Assistant and to GitHub**, and to GitHub only for the daily update check, which
+  you can turn off. During the setup it also asks your own network where Home Assistant is, if you press
+  the button for that. No telemetry, no account, no open ports.
+- **Your token is encrypted** with Windows data protection. Only your Windows account on this PC can read
+  it, so a copied settings file is of no use to anybody. It is never written to the log.
+- **Certificates are checked** on `https` addresses. *Accept self-signed certificates* turns that off, and
+  is meant only for a network and a certificate that are yours.
 
 [SECURITY.md](SECURITY.md) has the threat model and how to report a problem.
+
+## Command line
+
+| Argument | What it does |
+| --- | --- |
+| *(none)* | Opens the full window |
+| `--panel` | Opens the tray panel. Put it on a Windows shortcut to give the panel a key. |
+| `--tray` | Starts beside the clock with no window |
+| `--demo` | Opens the invented house. Your own settings and your own house are not touched. |
 
 ## Where things live
 
 | | |
 | --- | --- |
-| Installed to | `C:\Program Files\VagueDustin Enterprises\Fate Takes You Home` |
+| The app | `C:\Program Files\VagueDustin Enterprises\Fate Takes You Home` |
 | Settings and themes | `%APPDATA%\VagueDustin Enterprises\Fate Takes You Home` |
-| Logs | `%LOCALAPPDATA%\VagueDustin Enterprises\Fate Takes You Home\Logs` |
-| Autostart | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, only when enabled |
+| Logs and downloads | `%LOCALAPPDATA%\VagueDustin Enterprises\Fate Takes You Home` |
+| Start with Windows | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, only when it is on |
 
-The application never writes to its install directory, so Program Files can stay read-only for
-standard users.
+After an update from 0.6.1 or earlier there is also a `settings.json.before-1.0.0`. It is your settings
+file as the old version left it, in case you want to go back.
 
 ## When it does not connect
 
-The message the app shows usually names the problem. The common ones, with fixes, are in
-**[docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md#troubleshooting)**:
-
-- *"That address answered, but not with a WebSocket"*: the wrong port, or something other than
-  Home Assistant at that address.
-- *"The server refused the WebSocket upgrade"* or a connection that drops every minute: a reverse
-  proxy that needs its WebSocket settings.
-- *"Home Assistant rejected the access token"*: revoked, or pasted incompletely.
-- Connected, but nothing to pin: the filters for unavailable and diagnostic entities.
-
-For anything else, Help → *Open the log*. Verbose logging (Settings → Files and diagnostics)
-records every message exchanged with Home Assistant, never the token.
+The app says what is wrong in words, and
+**[docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md#troubleshooting)** has the fixes. The usual ones are
+a wrong port, a reverse proxy that does not pass WebSockets, and a token that was pasted in part.
 
 ## Building it
 
-```bash
-dotnet test
-./build/publish.ps1
+You need Rust 1.95 or later with the MSVC toolchain, on Windows.
+
+```powershell
+cargo run -p fate-app -- --demo      # try it in the invented house
+cargo test --workspace
+./build/publish.ps1                  # the MSI and the portable zip, in artifacts/
 ```
-
-That produces a self-contained publish, a portable zip and an MSI in `artifacts/`. Full detail in
-**[docs/BUILDING.md](docs/BUILDING.md)**.
-
-## Documentation
 
 | | |
 | --- | --- |
-| [docs/THEMING.md](docs/THEMING.md) | Every theme option, with examples |
-| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | How the connection works, and what to do when it does not |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the code is put together and why |
+| [docs/RUST.md](docs/RUST.md) | How the code is put together, and the things that look wrong but are not |
 | [docs/BUILDING.md](docs/BUILDING.md) | Building, packaging, releasing |
+| [docs/THEMING.md](docs/THEMING.md) | Every theme option, with examples |
+| [docs/HOME-ASSISTANT.md](docs/HOME-ASSISTANT.md) | How the connection works |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each release |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions, and what a good change looks like here |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | How people are expected to treat each other here |
-| [SECURITY.md](SECURITY.md) | Threat model, token handling, reporting a problem |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | What a good change looks like here |
+
+The C# app this was up to 0.6.1 is still under `src/`, for reference. Nothing in it ships any more,
+except the icon and the fonts.
 
 ## Licence
 

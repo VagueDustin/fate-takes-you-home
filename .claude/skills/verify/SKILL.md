@@ -5,36 +5,27 @@ description: Show Fate Takes You Home's real windows with an invented house and 
 
 # Try a change to Fate Takes You Home
 
-**Do not run the app itself** (`dotnet run`, or the exe under `src`) on a machine that has it
-installed. It shares the installed copy's settings and connects to the real house. The preview here
-opens the same windows with the fake server from `tests/`, in a temporary user profile.
+**Always run the app with `--demo`.** Without it a build is the installed app as far as Windows can tell:
+it uses the real settings and connects to the real house. A demo has an invented house and keeps its
+settings in a temporary folder.
 
-1. **Tests**, once: `dotnet test`
+1. **Tests**, once: `cargo test --workspace`
 2. **Pictures of every page**, with the window off screen:
 
-   ```powershell
-   .claude/skills/verify/preview/run.ps1 -Shots <folder>
+   ```bash
+   FATE_SHOTS=pages cargo run -p fate-app --features shots -- --demo --shots <folder>
    ```
 
-   Open the ones your change affects and look at them.
-3. **To click something**, keep the window open. Run this in the background and wait for `READY`:
+   Read what it prints, which includes `FAILED` for anything that does not do what it should, and look at
+   the pictures your change affects. docs/RUST.md lists the other sections.
+3. **To try something by hand**: `cargo run -p fate-app -- --demo`. If a demo is already open, this one only
+   asks it to come forward, so choose Exit on its tray icon first.
 
-   ```powershell
-   .claude/skills/verify/preview/run.ps1 -Stay
-   ```
+The house is in `crates/fate-fake-ha`. Add an invented device there when a change needs one, and never copy
+anything from a real house.
 
-   Then drive it and take a picture:
+A demo leaves out starting with Windows and installing updates. `build/test-upgrade.ps1` covers updating
+from 0.6.1, in CI only. Name anything else that went unchecked.
 
-   ```powershell
-   ./build/click-element.ps1 -ProcessName FatePreview -Name 'Long Table'
-   ./build/capture-window.ps1 -ProcessName FatePreview -Out <file>.png
-   ```
-
-   Each action the fake house receives is printed, for example
-   `toggle light.long_table: off -> on`. Close the window when you are done.
-
-The house is in `preview/House.cs`. Add an invented device there when a change needs one, and never
-copy anything from a real house.
-
-The preview leaves out the tray icon, the tray panel, keyboard shortcuts, starting with Windows and
-updates. Name those as unchecked when a change affects them.
+The .NET app under `src/`, which nobody ships any more, has a preview of its own in `preview/`
+(`run.ps1 -Shots <folder>`).

@@ -29,15 +29,13 @@ application-specific entropy, and stored as a Base64 blob in `settings.json`. So
 If Windows data protection is unavailable (which happens in some sandboxed contexts), the token is
 **not stored at all**. Holding nothing is better than holding a credential in plain text.
 
-**In memory** it is held as a `string`, which is honest about its limits: .NET strings are immutable
-and unpinned, so the value may persist in the managed heap until collection. `SecureString` would be
-theatre here: it has to be decrypted to be sent over the socket, and Microsoft's own guidance is
-not to use it for new work.
+**In memory** it is a type of its own that never prints itself, so it cannot reach a log or an error
+message by accident. It is not wiped while the app runs, so somebody who can read the app's memory can
+find it.
 
-**In the UI** it is never a bindable property. The password box pushes the value straight to the
-view model, which encrypts it before anything persistent sees it. Displayed, it is reduced to its
-last four characters, so somebody can confirm which token is stored during a screen share without
-putting it on screen.
+**In the UI** it goes from the password box to encryption and is not kept by the page. Displayed, it is
+reduced to its last four characters, so somebody can confirm which token is stored during a screen share
+without putting it on screen. A screen reader is not given it either.
 
 **In the log** it never appears. Verbose logging records the messages exchanged with Home Assistant;
 the authentication frame is not one of them.
