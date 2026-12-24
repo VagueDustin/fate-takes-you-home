@@ -59,6 +59,13 @@ fn an_unknown_tray_action_falls_back_to_that_gestures_own_default() {
 }
 
 #[test]
+fn a_tile_size_is_small_until_somebody_picks_another() {
+    assert_eq!(AppSettings::default().tile_size, TileSize::Small);
+    assert_eq!(read(r#""tileSize": "Large""#).tile_size, TileSize::Large);
+    assert_eq!(read(r#""tileSize": "Huge""#).tile_size, TileSize::Small);
+}
+
+#[test]
 fn an_unknown_grouping_falls_back_to_area() {
     assert_eq!(read(r#""grouping": "Room""#).grouping, EntityGrouping::Area);
 }
@@ -258,7 +265,7 @@ fn the_file_keeps_the_names_and_spellings_other_versions_read() {
             "version": 1, "allowInvalidCertificate": false, "themeId": "fate",
             "disableAnimations": false, "startWithWindows": false,
             "trayDoubleClickAction": "OpenMainWindow", "trayMiddleClickAction": "RunDefaultAction",
-            "closeToTray": true, "pinFlyoutOpen": false, "pinned": [], "grouping": "Area",
+            "closeToTray": true, "pinFlyoutOpen": false, "pinned": [], "grouping": "Area", "tileSize": "Small",
             "showUnavailable": true, "showAuxiliaryEntities": false,
             "hasCompletedOnboarding": false, "verboseLogging": false, "checkForUpdates": true,
             "shortcuts": { "OpenPanel": null },

@@ -6,6 +6,23 @@ Notable changes to Fate Takes You Home. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Tile size on the Everything page.** Small, medium or large, for homes with long names.
+
+### Changed
+
+- **Less than half the graphics memory when the window opens**, and noticeably less after a look
+  through every page.
+- **About half the processor use while the window sits open.**
+
+### Fixed
+
+- **Long names can be read in full on tiles**, on the Everything page and in the tray panel. They take
+  as many lines as there is room for, and slide up to show the rest when pointed at or reached with
+  the keyboard. The title of the details sheet wraps too. On Home, a widget that is very small or
+  more than one row tall still shortens a long name.
+
 ## [1.0.0] (2026-12-23)
 
 Version one. I rebuilt the whole app as a native Rust program: a smaller download, a quicker

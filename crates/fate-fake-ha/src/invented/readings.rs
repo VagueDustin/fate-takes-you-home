@@ -50,6 +50,21 @@ impl Furnishing {
             Room("kitchen"),
             measured("power", "W"),
         );
+        // Real houses name things at length, and alike until the last word.
+        self.add(
+            "sensor.weather_station_gust",
+            "9.3",
+            "Observatory Weather Station Wind Gust Speed",
+            Room("observatory"),
+            measured("wind_speed", "m/s"),
+        );
+        self.add(
+            "sensor.weather_station_bearing",
+            "214",
+            "Observatory Weather Station Wind Gust Bearing Averaged Over the Last Ten Minutes",
+            Room("observatory"),
+            measured("wind_direction", "°"),
+        );
         self.add(
             "sensor.library_air",
             "640",

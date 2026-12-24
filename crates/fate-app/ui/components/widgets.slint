@@ -6,7 +6,7 @@ import { House } from "../state.slint";
 import { WidgetData, WidgetSort, Layout } from "../state/layout.slint";
 import { Pressable } from "pressable.slint";
 import { Glyph, Icons, Gesture } from "glyph.slint";
-import { BodyText, Strong, Caption, Muted } from "type.slint";
+import { BodyText, Strong, Caption, Muted, Name } from "type.slint";
 import { Slider, IconButton } from "controls.slint";
 import { ScrollBar } from "scroller.slint";
 import { Tile, TileData } from "tile.slint";
@@ -43,12 +43,14 @@ component Device {
     callback dragged(float);
     callback details();
     out property <bool> live: root.data.on && !root.data.unavailable;
-    out property <float> presence: root.data.unavailable ? 0.5 : 1;
+    // How far gone what is on it looks. In the colours, as on a tile.
+    out property <float> away: root.data.unavailable ? 0.5 : 0;
     out property <bool> hovered: press.hovered;
     out property <float> at: gesture.at;
     out property <float> vigour: gesture.vigour;
     out property <string> words: root.data.error != "" ? root.data.error : root.data.state;
-    out property <color> words-ink: root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted;
+    out property <color> ink: Theme.text-primary.transparentize(root.away);
+    out property <color> words-ink: (root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted).transparentize(root.away);
     property <bool> pressable: (root.data.interactive || root.opens) && !root.data.unavailable && !root.inert;
 
     accessible-role: button;
@@ -62,6 +64,8 @@ component Device {
             press.activated();
         }
     }
+
+    out property <bool> looked-at: press.hovered || press.focused;
 
     gesture := Gesture { subject: root.live; near: press.hovered; owner: root.data.id; }
     Plate {
@@ -113,19 +117,20 @@ component Well inherits Rectangle {
     in property <float> at: 1;
     in property <float> vigour: 1;
     in property <length> size: 38px;
+    in property <float> away;
     width: root.size;
     height: root.size;
     border-radius: root.size / 2;
-    background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55);
+    background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55).transparentize(root.away);
     border-width: Theme.stroke;
-    border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default;
+    border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default.transparentize(root.away);
     drop-shadow-blur: 16px;
     drop-shadow-color: root.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
     animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
     Glyph {
         size: root.size * 0.53;
         commands: root.glyph;
-        colour: root.live ? Theme.text-accent : Theme.text-muted;
+        colour: root.live ? Theme.text-accent : Theme.text-muted.transparentize(root.away);
         at: root.at;
         vigour: root.vigour;
     }
@@ -141,16 +146,14 @@ component SmallDevice inherits Device {
         spacing: 10px;
         VerticalLayout {
             alignment: center;
-            opacity: root.presence;
-            Well { size: 34px; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
+            Well { size: 34px; away: root.away; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
         }
         VerticalLayout {
             horizontal-stretch: 1;
             alignment: center;
             spacing: 2px;
-            opacity: root.presence;
-            Strong { text: root.data.name; overflow: elide; }
-            Caption { text: root.words; color: root.words-ink; font-size: Theme.size-caption + 1px; overflow: elide; }
+            Name { text: root.data.name; room: root.height - words.preferred-height - 14px; near: root.looked-at; ink: root.ink; }
+            words := Caption { text: root.words; color: root.words-ink; font-size: Theme.size-caption + 1px; overflow: elide; }
         }
     }
     if !root.across: VerticalLayout {
@@ -158,14 +161,14 @@ component SmallDevice inherits Device {
         padding-right: 5px;
         alignment: center;
         spacing: 5px;
-        opacity: root.presence;
         if root.data.interactive: HorizontalLayout {
             alignment: center;
-            Well { size: 32px; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
+            Well { size: 32px; away: root.away; glyph: root.data.glyph; live: root.live; at: root.at; vigour: root.vigour; }
         }
         // The reading is what a sensor is there for, so it goes where the glyph would.
         if !root.data.interactive: Strong {
             text: root.words;
+            color: root.ink;
             font-size: Theme.size-subtitle;
             horizontal-alignment: center;
             overflow: elide;
@@ -173,7 +176,7 @@ component SmallDevice inherits Device {
         Caption {
             text: root.data.name;
             font-weight: 600;
-            color: root.data.error != "" ? Theme.danger : Theme.text-primary;
+            color: root.data.error != "" ? Theme.danger.transparentize(root.away) : root.ink;
             horizontal-alignment: center;
             overflow: elide;
         }
@@ -187,7 +190,7 @@ component TallDevice inherits Device {
         x: 14px;
         y: 14px;
         size: 46px;
-        opacity: root.presence;
+        away: root.away;
         glyph: root.data.glyph;
         live: root.live;
         at: root.at;
@@ -199,7 +202,7 @@ component TallDevice inherits Device {
         size: 30px;
         icon: Icons.more;
         label: "More controls for " + root.data.name;
-        opacity: root.hovered || self.hovered ? 1 : 0.55;
+        strength: root.hovered || self.hovered ? 1 : 0.55;
         clicked => { root.details(); }
     }
     VerticalLayout {
@@ -208,16 +211,15 @@ component TallDevice inherits Device {
         width: parent.width - 28px;
         height: self.preferred-height;
         spacing: 3px;
-        opacity: root.presence;
         if root.reading: BodyText {
             text: root.words;
             font-size: root.width >= 180px ? Theme.size-display - 4px : Theme.size-title;
             font-weight: 600;
-            color: root.data.error != "" ? Theme.danger : Theme.text-primary;
+            color: root.data.error != "" ? Theme.danger.transparentize(root.away) : root.ink;
             overflow: elide;
         }
-        if root.reading: Muted { text: root.data.name; overflow: elide; }
-        if !root.reading: Strong { text: root.data.name; font-size: Theme.size-subtitle; overflow: elide; }
+        if root.reading: Muted { text: root.data.name; color: Theme.text-muted.transparentize(root.away); overflow: elide; }
+        if !root.reading: Strong { text: root.data.name; color: root.ink; font-size: Theme.size-subtitle; overflow: elide; }
         if !root.reading: Caption { text: root.words; color: root.words-ink; font-size: Theme.size-caption + 1px; overflow: elide; }
     }
     if root.data.slider: Slider {
@@ -243,7 +245,7 @@ component Action inherits Device {
         padding-right: 8px;
         alignment: center;
         spacing: root.tall ? 10px : 5px;
-        opacity: root.data.interactive || root.data.unavailable ? root.presence : 0.55;
+        opacity: root.data.interactive || root.data.unavailable ? 1 - root.away : 0.55;
         HorizontalLayout {
             alignment: center;
             Glyph {

@@ -4,7 +4,7 @@
 import { Theme, Space } from "../theme.slint";
 import { Pressable } from "pressable.slint";
 import { Glyph, Icons, Gesture } from "glyph.slint";
-import { BodyText, Strong, Caption } from "type.slint";
+import { BodyText, Caption, Name } from "type.slint";
 import { Slider, IconButton } from "controls.slint";
 
 export struct TileData {
@@ -63,15 +63,20 @@ export component Tile {
     property <float> risen: Theme.ease(root.here);
     init => { root.entry = 1; }
 
+    // Somebody is looking at this one, with the pointer or the keyboard.
+    property <bool> on-pin;
+    property <bool> on-menu;
+    property <bool> looked-at: press.hovered || over.has-hover || press.focused || root.on-pin || root.on-menu;
+
     gesture := Gesture { subject: root.live; near: press.hovered; owner: root.data.id; }
 
     // Where the theme's room for a row counts. A page that lines tiles up sets a height of its own.
     height: (root.data.slider ? 84px : 64px) + Theme.row-room;
     min-width: 200px;
     horizontal-stretch: 1;
-    opacity: root.here;
-    // Fades what is on the card and not the card, or the stars would show through it.
-    property <float> presence: root.data.unavailable ? 0.5 : 1;
+    // Fades what is on the card and not the card, or the stars would show through it. It goes into
+    // the colours, because `opacity` costs a layer the size of the window.
+    property <float> away: root.data.unavailable ? 0.5 : 0;
     accessible-role: button;
     accessible-label: root.data.name;
     accessible-description: root.data.place + ", " + root.data.state;
@@ -84,140 +89,160 @@ export component Tile {
         }
     }
 
-    plate := Rectangle {
-        y: (1 - root.risen) * 10px;
-        border-radius: Theme.radius-md + 2px;
-        background: root.data.unavailable ? Theme.surface-raised : press.hovered ? Theme.surface-highest : Theme.surface-overlay;
-        border-width: Theme.stroke;
-        border-color: root.data.error != "" ? Theme.danger.with-alpha(0.7)
-            : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
-        inner-shadow-offset-y: 1px;
-        inner-shadow-blur: 0px;
-        inner-shadow-color: Theme.highlight;
-        transform-scale: press.down ? Theme.press-scale : 1;
-        animate background, border-color { duration: Theme.hover; easing: ease-out; }
-        animate transform-scale { duration: Theme.press; easing: ease-out; }
-
-        press := Pressable {
-            enabled: root.data.interactive && !root.data.unavailable && !root.inert;
-            radius: Theme.radius-md + 2px;
-            activated => { root.tapped(); }
-            context => { root.details(); }
-            key(event) => {
-                // From here in steps worth feeling. On the slider itself they are one at a time.
-                if root.data.slider && (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
-                    root.dragged(max(0, root.data.level - 5));
-                    return accept;
-                }
-                if root.data.slider && (event.text == Key.RightArrow || event.text == Key.UpArrow) {
-                    root.dragged(min(100, root.data.level + 5));
-                    return accept;
-                }
-                reject
-            }
-            changed focused => {
-                if self.focused {
-                    root.reached();
-                }
-            }
-        }
-
-        well := Rectangle {
-            x: Space.md;
-            // Higher on the short rows of an arranged panel, where the slider needs the room, and
-            // further down where the theme asks for tall ones.
-            y: !root.data.slider ? (parent.height - self.height) / 2
-                : root.height < 84px ? max(6px, root.height - 72px) : min(20px, 12px + (root.height - 84px) / 2);
-            width: 38px;
-            height: 38px;
-            border-radius: 19px;
-            opacity: root.presence;
-            background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55);
+    // The layer a card is faded through is as large as whatever cuts it off, so while it arrives
+    // something close around it does. Without that it is the size of the window, for each card.
+    Rectangle {
+        x: -14px;
+        y: -14px;
+        width: root.width + 28px;
+        height: root.height + 28px;
+        clip: root.here < 1;
+        plate := Rectangle {
+            x: -parent.x;
+            y: -parent.y + (1 - root.risen) * 10px;
+            width: root.width;
+            height: root.height;
+            opacity: root.here;
+            border-radius: Theme.radius-md + 2px;
+            background: root.data.unavailable ? Theme.surface-raised : press.hovered ? Theme.surface-highest : Theme.surface-overlay;
             border-width: Theme.stroke;
-            border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default;
-            drop-shadow-blur: 16px;
-            drop-shadow-color: root.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
-            animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
-            Glyph {
-                size: 20px;
-                commands: root.data.glyph;
-                colour: root.live ? Theme.text-accent : Theme.text-muted;
-                at: gesture.at;
-                vigour: gesture.vigour;
-            }
-        }
+            border-color: root.data.error != "" ? Theme.danger.with-alpha(0.7)
+                : press.hovered ? Theme.border-emphasis.with-alpha(0.38) : Theme.border-default.with-alpha(0.55);
+            inner-shadow-offset-y: 1px;
+            inner-shadow-blur: 0px;
+            inner-shadow-color: Theme.highlight;
+            transform-scale: press.down ? Theme.press-scale : 1;
+            animate background, border-color { duration: Theme.hover; easing: ease-out; }
+            animate transform-scale { duration: Theme.press; easing: ease-out; }
 
-        VerticalLayout {
-            x: well.x + well.width + Space.md;
-            y: well.y + (well.height - self.height) / 2;
-            width: parent.width - self.x - (trailing.width + Space.md);
-            height: self.preferred-height;
-            spacing: 2px;
-            opacity: root.presence;
-            Strong { text: root.data.name; overflow: elide; }
-            Caption {
-                text: root.data.error != "" ? root.data.error : root.data.state;
-                color: root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted;
-                font-size: Theme.size-caption + 1px;
-                overflow: elide;
-            }
-        }
-
-        trailing := HorizontalLayout {
-            x: parent.width - self.width - 10px;
-            y: well.y + (well.height - self.height) / 2;
-            width: self.preferred-width;
-            height: 30px;
-            if root.data.busy: Rectangle {
-                width: 30px;
-                Rectangle {
-                    width: 8px;
-                    height: 8px;
-                    border-radius: 4px;
-                    background: Theme.info;
+            // A sensor has nothing to press, and its name can be as long as any other.
+            over := TouchArea { enabled: !root.inert; }
+            press := Pressable {
+                enabled: root.data.interactive && !root.data.unavailable && !root.inert;
+                radius: Theme.radius-md + 2px;
+                activated => { root.tapped(); }
+                context => { root.details(); }
+                key(event) => {
+                    // From here in steps worth feeling. On the slider itself they are one at a time.
+                    if root.data.slider && (event.text == Key.LeftArrow || event.text == Key.DownArrow) {
+                        root.dragged(max(0, root.data.level - 5));
+                        return accept;
+                    }
+                    if root.data.slider && (event.text == Key.RightArrow || event.text == Key.UpArrow) {
+                        root.dragged(min(100, root.data.level + 5));
+                        return accept;
+                    }
+                    reject
                 }
-            }
-            if root.pinnable: IconButton {
-                size: 30px;
-                glyph-size: 17px;
-                icon: Icons.pin;
-                active: root.data.pinned;
-                label: (root.data.pinned ? "Unpin " : "Pin ") + root.data.name;
-                opacity: root.data.pinned || press.hovered || self.hovered ? 1 : 0.55;
-                clicked => { root.pin(); }
                 changed focused => {
                     if self.focused {
                         root.reached();
                     }
                 }
             }
-            if root.data.more && !root.data.unavailable && !root.inert: IconButton {
-                size: 30px;
-                icon: Icons.more;
-                label: "More controls for " + root.data.name;
-                opacity: press.hovered || self.hovered ? 1 : 0.55;
-                clicked => { root.details(); }
+
+            well := Rectangle {
+                x: Space.md;
+                // Higher on the short rows of an arranged panel, where the slider needs the room, and
+                // further down where the theme asks for tall ones.
+                y: !root.data.slider ? (parent.height - self.height) / 2
+                    : root.height < 84px ? max(6px, root.height - 72px) : min(20px, 12px + (root.height - 84px) / 2);
+                width: 38px;
+                height: 38px;
+                border-radius: 19px;
+                background: root.live ? Theme.accent.with-alpha(0.18) : Theme.surface-sunken.with-alpha(0.55).transparentize(root.away);
+                border-width: Theme.stroke;
+                border-color: root.live ? Theme.accent.with-alpha(0.65) : Theme.border-default.transparentize(root.away);
+                drop-shadow-blur: 16px;
+                drop-shadow-color: root.live && Theme.active-glow ? Theme.accent-glow.with-alpha(0.32) : Theme.accent-glow.with-alpha(0);
+                animate background, border-color, drop-shadow-color { duration: Theme.page; easing: ease-out; }
+                Glyph {
+                    size: 20px;
+                    commands: root.data.glyph;
+                    colour: root.live ? Theme.text-accent : Theme.text-muted.transparentize(root.away);
+                    at: gesture.at;
+                    vigour: gesture.vigour;
+                }
+            }
+
+            VerticalLayout {
+                x: well.x + well.width + Space.md;
+                y: max(4px, well.y + (well.height - self.height) / 2);
+                width: parent.width - self.x - (trailing.width + Space.md);
+                height: self.preferred-height;
+                spacing: 2px;
+                Name {
+                    text: root.data.name;
+                    room: root.height - words.preferred-height - (root.data.slider ? 34px : 14px);
+                    near: root.looked-at;
+                    ink: Theme.text-primary.transparentize(root.away);
+                }
+                words := Caption {
+                    text: root.data.error != "" ? root.data.error : root.data.state;
+                    color: (root.data.error != "" ? Theme.danger : root.live ? Theme.text-accent : Theme.text-muted).transparentize(root.away);
+                    font-size: Theme.size-caption + 1px;
+                    overflow: elide;
+                }
+            }
+
+            trailing := HorizontalLayout {
+                x: parent.width - self.width - 10px;
+                y: well.y + (well.height - self.height) / 2;
+                width: self.preferred-width;
+                height: 30px;
+                if root.data.busy: Rectangle {
+                    width: 30px;
+                    Rectangle {
+                        width: 8px;
+                        height: 8px;
+                        border-radius: 4px;
+                        background: Theme.info;
+                    }
+                }
+                if root.pinnable: IconButton {
+                    size: 30px;
+                    glyph-size: 17px;
+                    icon: Icons.pin;
+                    active: root.data.pinned;
+                    label: (root.data.pinned ? "Unpin " : "Pin ") + root.data.name;
+                    strength: root.data.pinned || press.hovered || self.hovered ? 1 : 0.55;
+                    clicked => { root.pin(); }
+                    changed focused => {
+                        root.on-pin = self.focused;
+                        if self.focused {
+                            root.reached();
+                        }
+                    }
+                }
+                if root.data.more && !root.data.unavailable && !root.inert: IconButton {
+                    size: 30px;
+                    icon: Icons.more;
+                    label: "More controls for " + root.data.name;
+                    strength: press.hovered || self.hovered ? 1 : 0.55;
+                    clicked => { root.details(); }
+                    changed focused => {
+                        root.on-menu = self.focused;
+                        if self.focused {
+                            root.reached();
+                        }
+                    }
+                }
+            }
+
+            if root.data.slider: Slider {
+                x: Space.md;
+                y: parent.height - self.height - 8px;
+                width: parent.width - 2 * Space.md;
+                enabled: !root.data.unavailable && !root.inert;
+                live: root.live;
+                value: root.data.level;
+                label: root.data.name + " " + root.data.level-name;
+                value-text: round(root.data.level) + "%";
+                moved(value) => { root.dragged(value); }
                 changed focused => {
                     if self.focused {
                         root.reached();
                     }
-                }
-            }
-        }
-
-        if root.data.slider: Slider {
-            x: Space.md;
-            y: parent.height - self.height - 8px;
-            width: parent.width - 2 * Space.md;
-            enabled: !root.data.unavailable && !root.inert;
-            live: root.live;
-            value: root.data.level;
-            label: root.data.name + " " + root.data.level-name;
-            value-text: round(root.data.level) + "%";
-            moved(value) => { root.dragged(value); }
-            changed focused => {
-                if self.focused {
-                    root.reached();
                 }
             }
         }

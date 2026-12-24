@@ -82,6 +82,16 @@ export component EverythingPage {
                     chosen(index) => { Browser.group-by(index); }
                 }
             }
+            VerticalLayout {
+                horizontal-stretch: 0;
+                alignment: center;
+                Select {
+                    label: "Tile size";
+                    options: ["Small tiles", "Medium tiles", "Large tiles"];
+                    current: Browser.tile-size;
+                    chosen(index) => { Browser.size-tiles(index); }
+                }
+            }
         }
 
         HorizontalLayout {
@@ -94,7 +104,8 @@ export component EverythingPage {
         frame := Rectangle {
             vertical-stretch: 1;
             property <length> room: self.width - Space.md;
-            property <int> columns: max(1, floor((self.room + Space.md) / (256px + Space.md)));
+            property <length> least: Browser.tile-size == 0 ? 256px : Browser.tile-size == 1 ? 340px : 480px;
+            property <int> columns: max(1, floor((self.room + Space.md) / (self.least + Space.md)));
             property <length> cell: (self.room - (self.columns - 1) * Space.md) / self.columns;
             // The rows are cut to this width in Rust, because a list can only leave out whole rows.
             changed columns => {

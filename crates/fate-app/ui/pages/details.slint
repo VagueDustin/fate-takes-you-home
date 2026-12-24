@@ -223,7 +223,7 @@ export component DetailsSheet {
                     horizontal-stretch: 1;
                     alignment: center;
                     spacing: 2px;
-                    SectionTitle { text: Details.tile.name; overflow: elide; }
+                    SectionTitle { text: Details.tile.name; wrap: word-wrap; }
                     Muted { text: Details.tile.place + " · " + Details.tile.state; overflow: elide; }
                 }
                 VerticalLayout {

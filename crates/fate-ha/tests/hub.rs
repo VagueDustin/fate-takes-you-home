@@ -113,7 +113,7 @@ async fn the_whole_house_is_known_once_loaded() {
     assert!(!status.loading);
 
     assert!(
-        (45..60).contains(&hub.states().len()),
+        (45..70).contains(&hub.states().len()),
         "{}",
         hub.states().len()
     );

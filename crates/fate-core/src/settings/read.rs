@@ -200,6 +200,7 @@ fn read_settings(mut fields: Fields<'_>) -> AppSettings {
         pinned: fields.objects("pinned", read_pin).unwrap_or_default(),
         ask_first: fields.texts("askFirst"),
         grouping: fields.choice("grouping").or(defaults.grouping),
+        tile_size: fields.choice("tileSize").or(defaults.tile_size),
         show_unavailable: fields.flag("showUnavailable", defaults.show_unavailable),
         show_auxiliary_entities: fields.flag("showAuxiliaryEntities", false),
         has_completed_onboarding: fields.flag("hasCompletedOnboarding", false),

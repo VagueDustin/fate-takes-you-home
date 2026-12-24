@@ -59,6 +59,8 @@ export global Browser {
     // Why the list is empty, when it is.
     in property <string> empty;
     in property <int> grouping;
+    // Small, medium or large.
+    in property <int> tile-size;
     in property <bool> unavailable: true;
     in property <bool> diagnostics;
     in-out property <string> query;
@@ -66,6 +68,7 @@ export global Browser {
     callback columns-changed();
     callback search(string);
     callback group-by(int);
+    callback size-tiles(int);
     callback show-unavailable(bool);
     callback show-diagnostics(bool);
 }

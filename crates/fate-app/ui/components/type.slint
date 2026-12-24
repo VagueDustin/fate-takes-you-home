@@ -22,6 +22,38 @@ export component Caption inherits BodyText {
     color: Theme.text-muted;
 }
 
+/// What somebody called a device. It takes as many lines as `room` has, and when that is not enough
+/// it slides up to the rest while `near`, because names that start the same differ at the end.
+export component Name inherits Rectangle {
+    in property <string> text;
+    in property <length> room;
+    in property <bool> near;
+    in property <color> ink: Theme.text-primary;
+    property <length> shown: min(whole.preferred-height, max(1, floor(root.room / line.preferred-height)) * line.preferred-height);
+    property <length> hidden: max(0px, whole.preferred-height - root.shown);
+    property <bool> sliding: root.near && root.hidden > 1px;
+    // Ready to read at the pace of the lines that were hidden, and quick to go back.
+    property <length> slid: root.sliding ? root.hidden : 0px;
+    animate slid {
+        duration: !Theme.motion ? 0ms : root.sliding ? 450ms * max(1, round(root.hidden / line.preferred-height)) : 160ms;
+        delay: root.sliding && Theme.motion ? 250ms : 0ms;
+        easing: ease-in-out;
+    }
+    height: root.shown;
+    clip: true;
+    line := Strong { visible: false; text: "Ag"; }
+    whole := Strong { visible: false; width: root.width; text: root.text; wrap: word-wrap; }
+    Strong {
+        y: -root.slid;
+        width: root.width;
+        height: root.slid > 0px ? whole.preferred-height : root.shown;
+        text: root.text;
+        color: root.ink;
+        wrap: word-wrap;
+        overflow: elide;
+    }
+}
+
 /// A page's title. The display face is for fixed words only, never for names or numbers.
 export component PageTitle inherits Text {
     font-family: Theme.font-display;

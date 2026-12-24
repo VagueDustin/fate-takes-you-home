@@ -99,6 +99,15 @@ impl Furnishing {
             Note::Config,
         );
         self.add(
+            "number.weather_station_sensitivity",
+            "50",
+            "Observatory Weather Station Rain Sensitivity",
+            Room("observatory"),
+            json!({
+                "min": 0, "max": 100, "step": 5, "mode": "slider", "unit_of_measurement": "%",
+            }),
+        );
+        self.add(
             "input_number.fountain_minutes",
             "20.0",
             "Fountain Minutes",

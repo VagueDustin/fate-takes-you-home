@@ -23,7 +23,7 @@ use std::time::Duration;
 
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{
-    ComponentHandle, LogicalPosition, LogicalSize, PhysicalPosition, SharedString, Timer,
+    ComponentHandle, LogicalPosition, LogicalSize, Model, PhysicalPosition, SharedString, Timer,
     TimerMode, Window,
 };
 
@@ -31,6 +31,7 @@ use super::actions::Surface;
 use super::shortcuts::rehearsal as shortcuts;
 use super::updates::pictures as updates;
 use super::{App, Page};
+use crate::ui;
 
 /// Off the edge of any screen. A window has to be shown before it can be drawn, but nobody needs
 /// to see it.
@@ -62,6 +63,32 @@ const SECTIONS: &[(&str, &[Shot])] = &[
     ("safety", safety::SHOTS),
 ];
 
+/// Looks something up on the Everything page, with tiles of a size.
+fn find(app: &Rc<App>, text: &str, size: i32) {
+    app.main.global::<ui::Browser>().set_query(text.into());
+    app.size_tiles(size);
+}
+
+/// Puts the pointer on the device whose name has no room even over several lines.
+fn point_at_the_longest(app: &Rc<App>) {
+    let rows = app.main.global::<ui::Browser>().get_rows();
+    let place = rows.iter().enumerate().find_map(|(line, row)| {
+        let tile = row
+            .tiles
+            .iter()
+            .position(|tile| tile.name.contains("Bearing"))?;
+        Some((line, tile))
+    });
+    expect("the long names are listed", place.is_some());
+    let (line, tile) = place.unwrap_or_default();
+    #[expect(clippy::cast_precision_loss, reason = "a handful of tiles")]
+    let at = (
+        250.0 + 280.0 * tile as f32 + 100.0,
+        238.0 + 46.0 + 96.0 * (line as f32 - 1.0) + 42.0,
+    );
+    Hand(app.main.window()).go(at.0, at.1);
+}
+
 const PAGES: &[Shot] = &[
     ("home", false, |app| app.go(Page::Home)),
     ("details", false, |app| app.open_details("light.chandelier")),
@@ -79,6 +106,11 @@ const PAGES: &[Shot] = &[
         app.confirm(Surface::Main, false);
         app.go(Page::Everything);
     }),
+    ("names", false, |app| find(app, "observatory", 0)),
+    ("names-pointed-at", false, point_at_the_longest),
+    ("names-medium", false, |app| find(app, "observatory", 1)),
+    ("names-large", false, |app| find(app, "observatory", 2)),
+    ("", false, |app| find(app, "", 0)),
     ("shortcuts", false, |app| app.go(Page::Shortcuts)),
     ("appearance", false, |app| app.go(Page::Appearance)),
     ("settings", false, |app| app.go(Page::Settings)),

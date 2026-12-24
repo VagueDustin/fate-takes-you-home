@@ -380,6 +380,7 @@ impl App {
         browser.on_search(self.weakly_with(|app, _: slint::SharedString| app.search()));
         browser.on_columns_changed(self.weakly(|app| app.search()));
         browser.on_group_by(self.weakly_with(|app, index| app.group_by(index)));
+        browser.on_size_tiles(self.weakly_with(|app, index| app.size_tiles(index)));
         browser.on_show_unavailable(self.weakly_with(|app, on| {
             app.update_browser(|settings| settings.show_unavailable = on);
         }));

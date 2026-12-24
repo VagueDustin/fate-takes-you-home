@@ -54,6 +54,20 @@ named_enum! {
     }
 }
 
+named_enum! {
+    /// How big the browser's tiles are.
+    #[derive(Default)]
+    pub enum TileSize {
+        /// As many to a row as will fit.
+        #[default]
+        Small,
+        /// Room for a longer name.
+        Medium,
+        /// Room for nearly any name.
+        Large,
+    }
+}
+
 /// The user's font choices. `None` means "whatever the theme says".
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +145,8 @@ pub struct AppSettings {
     pub ask_first: Vec<String>,
     /// How the browser is grouped.
     pub grouping: EntityGrouping,
+    /// How big the browser's tiles are.
+    pub tile_size: TileSize,
     /// Show unavailable entities in the browser.
     pub show_unavailable: bool,
     /// Show configuration and diagnostic entities in the browser.
@@ -181,6 +197,7 @@ impl Default for AppSettings {
             pinned: Vec::new(),
             ask_first: Vec::new(),
             grouping: EntityGrouping::default(),
+            tile_size: TileSize::default(),
             show_unavailable: true,
             show_auxiliary_entities: false,
             has_completed_onboarding: false,

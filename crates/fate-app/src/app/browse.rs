@@ -7,7 +7,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use fate_core::browser::{Browser, BrowserEntry, BrowserQuery};
-use fate_core::settings::EntityGrouping;
+use fate_core::settings::{EntityGrouping, TileSize};
 use slint::ComponentHandle;
 
 use super::App;
@@ -58,6 +58,7 @@ impl App {
         let page = self.main.global::<ui::Browser>();
         let settings = self.settings();
         page.set_grouping(position(EntityGrouping::ALL, settings.grouping));
+        page.set_tile_size(position(TileSize::ALL, settings.tile_size));
         page.set_unavailable(settings.show_unavailable);
         page.set_diagnostics(settings.show_auxiliary_entities);
 
@@ -88,6 +89,15 @@ impl App {
             .copied()
             .unwrap_or_default();
         self.update_browser(|settings| settings.grouping = grouping);
+    }
+
+    pub(super) fn size_tiles(&self, index: i32) {
+        let size = usize::try_from(index)
+            .ok()
+            .and_then(|index| TileSize::ALL.get(index))
+            .copied()
+            .unwrap_or_default();
+        self.update_browser(|settings| settings.tile_size = size);
     }
 
     pub(super) fn update_browser(&self, change: impl FnOnce(&mut fate_core::AppSettings)) {
