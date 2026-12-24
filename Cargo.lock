@@ -1244,7 +1244,7 @@ checksum = "da7c62ceae207dd37ea5b845da6a0696c799f85e97da1ab5b7910be3c1c80223"
 
 [[package]]
 name = "fate-app"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fate-core",
  "fate-fake-ha",
@@ -1266,7 +1266,7 @@ dependencies = [
 
 [[package]]
 name = "fate-core"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fate-ha",
  "log",
@@ -1278,7 +1278,7 @@ dependencies = [
 
 [[package]]
 name = "fate-fake-ha"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "futures-util",
  "jiff",
@@ -1289,7 +1289,7 @@ dependencies = [
 
 [[package]]
 name = "fate-ha"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "fate-fake-ha",
  "futures-util",
@@ -1310,7 +1310,7 @@ dependencies = [
 
 [[package]]
 name = "fate-theme"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "log",
  "serde",
@@ -1321,7 +1321,7 @@ dependencies = [
 
 [[package]]
 name = "fate-win"
-version = "1.0.0"
+version = "1.1.0"
 dependencies = [
  "base64 0.22.1",
  "log",

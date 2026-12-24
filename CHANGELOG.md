@@ -6,6 +6,11 @@ Notable changes to Fate Takes You Home. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] (2026-12-23)
+
+Long names are readable, tiles come in three sizes, and the window asks far less of the graphics
+card and the processor.
+
 ### Added
 
 - **Tile size on the Everything page.** Small, medium or large, for homes with long names.
@@ -570,7 +575,8 @@ First release.
 - **No variable font support**, because WPF has none. The bundled faces are static instances.
 - Themes change how things look, not what is there. There is no plugin surface for new controls.
 
-[Unreleased]: https://github.com/VagueDustin/fate-takes-you-home/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/VagueDustin/fate-takes-you-home/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.6.1...v1.0.0
 [0.6.1]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/VagueDustin/fate-takes-you-home/compare/v0.5.0...v0.6.0
