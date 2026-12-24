@@ -96,6 +96,13 @@ export global Theme {
     // file. So the animation runs linearly and the curve is applied to its progress in Rust.
     pure callback ease(float) -> float;
     pure callback spring(float) -> float;
+
+    /// The `opacity` of something that is only `visible` while `t` is above nothing. Slint draws
+    /// what is see-through by way of a layer the size of the window, even when `visible` then keeps
+    /// all of it off the screen. Once hidden, a thing is made solid to be spared that.
+    public pure function faded(t: float) -> float {
+        return t > 0 ? t : 1;
+    }
     ease(t) => { t }
     spring(t) => { t }
 }

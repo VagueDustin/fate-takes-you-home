@@ -83,9 +83,16 @@ they can of each.
 
 - **`Pressable` is a `TouchArea`.** A Slint component with children takes their size. One that held
   a TouchArea and drew nothing else was nothing across, and could not be pressed.
-- **The sky steps ten times a second and its falling star is animated separately.** An animation
+- **The sky steps five times a second and its falling star is animated separately.** An animation
   bound to the beat runs at the display's full rate for as long as the window is open, whether
   or not anything can be seen moving. That once cost a whole processor core.
+- **What stays faded is faded in its colours, not with `opacity`.** Slint draws an element with
+  `opacity` and children, a shadow included, through a layer the size of the whole window. On the
+  stars and the quiet buttons of every tile that came to dozens of layers a frame, and most of the
+  app's graphics memory. For a fade that ends, such as a page arriving, one layer is fine. Several at once each want a
+  `clip` close around them, as an arriving tile has, because a layer is no larger than its clip.
+- **`Theme.faded` makes a hidden thing solid.** Slint makes the layer for something at nothing even
+  when `visible` is false, in every frame.
 - **The panel is placed twice as it opens.** The first time ever there is no window to place until it
   has been shown.
 - **The panel's window is hidden a moment after it has faded.** The last frame Windows keeps has to

@@ -87,6 +87,9 @@ export component IconButton {
     in property <bool> active;
     in property <length> size: 32px;
     in property <length> glyph-size: 18px;
+    // Less than 1 for a button that waits to be noticed. Not `opacity`, which costs a layer the
+    // size of the window for each button it is on.
+    in property <float> strength: 1;
     callback clicked();
     out property <bool> hovered: press.hovered;
     out property <bool> focused: press.focused;
@@ -114,8 +117,8 @@ export component IconButton {
         Glyph {
             size: root.glyph-size;
             commands: root.icon;
-            opacity: root.enabled ? 1 : 0.4;
-            colour: root.active ? Theme.text-accent : press.hovered ? Theme.text-primary : Theme.text-muted;
+            colour: (root.active ? Theme.text-accent : press.hovered ? Theme.text-primary : Theme.text-muted)
+                .transparentize(1 - root.strength * (root.enabled ? 1 : 0.4));
         }
     }
 
@@ -270,7 +273,7 @@ export component Slider {
         border-width: 2px;
         border-color: Theme.surface-raised;
         transform-scale: touch.pressed ? 1.2 : self.awake ? 1 : 0.8;
-        opacity: root.enabled ? 1 : 0;
+        visible: root.enabled;
         animate transform-scale { duration: Theme.hover; easing: ease-out; }
         drop-shadow-blur: 8px;
         drop-shadow-color: touch.pressed ? Theme.accent-glow : Theme.accent-glow.with-alpha(0);

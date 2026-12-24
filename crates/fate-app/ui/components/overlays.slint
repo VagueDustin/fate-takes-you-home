@@ -22,7 +22,7 @@ export component ToastHost {
         y: root.height - (self.height + Space.xl) * root.risen;
         width: 340px;
         height: max(56px, words.preferred-height);
-        opacity: root.t;
+        opacity: Theme.faded(root.t);
         border-radius: Theme.radius-md;
         background: Theme.surface-overlay;
         border-width: Theme.stroke;

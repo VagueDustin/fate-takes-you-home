@@ -9,8 +9,8 @@ export struct Star { x: float, y: float, size: length, accent: bool, phase: int 
 /// then one that falls.
 ///
 /// The field and the theme's depth wash are one image, made in Rust once per theme, so a still sky
-/// costs nothing. The twinkle steps ten times a second rather than running with the display,
-/// because it is on screen for as long as the window is. `awake` stops all of it when nobody is looking.
+/// costs nothing. The twinkle steps five times a second rather than running with the display,
+/// because it is on screen for as long as the window is, and every step draws the window again. `awake` stops all of it when nobody is looking.
 export component Sky inherits Rectangle {
     in property <bool> awake: true;
     in property <float> strength: 1;
@@ -41,17 +41,25 @@ export component Sky inherits Rectangle {
     }
 
     if Theme.sky: Rectangle {
+        // Its light is in the colours and its glow is a gradient. `opacity` over a shadow would be
+        // drawn through a layer the size of the window, for each star, at every step.
         for star in root.stars: Rectangle {
             property <float> wave: 0.5 + 0.5 * sin((root.beat + star.phase) * 360deg / 52);
+            property <float> light: (0.12 + 0.7 * self.wave) * root.strength;
+            property <color> hue: star.accent ? Theme.accent-hover : Theme.text-primary;
             x: star.x * parent.width;
             y: star.y * parent.height;
             width: star.size;
             height: star.size;
-            border-radius: self.width / 2;
-            background: star.accent ? Theme.accent-hover : Theme.text-primary;
-            opacity: (0.12 + 0.7 * self.wave) * root.strength;
-            drop-shadow-blur: 8px;
-            drop-shadow-color: self.background;
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                background: @radial-gradient(circle, hue.with-alpha(0.09 * light) 0%, hue.with-alpha(0.03 * light) 40%, hue.with-alpha(0) 70%);
+            }
+            Rectangle {
+                border-radius: self.width / 2;
+                background: hue.with-alpha(light);
+            }
         }
         // Everything about it hangs on `falling`, which changes twice in forty seconds. Hung on the
         // beat it would be animating, unseen, for as long as the window is open.
@@ -71,10 +79,11 @@ export component Sky inherits Rectangle {
     }
 
     Timer {
-        interval: 100ms;
+        interval: 200ms;
         running: root.moving;
         triggered => {
-            root.beat += 1;
+            // A beat is a tenth of a second.
+            root.beat += 2;
             // For a second, once every forty or so.
             root.falling = mod(root.beat, 420) > 400 && mod(root.beat, 420) <= 410;
         }

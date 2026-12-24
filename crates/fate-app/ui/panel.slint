@@ -321,7 +321,7 @@ export component PanelWindow inherits Window {
                     }
                 }
                 visible: self.t > 0;
-                opacity: self.t;
+                opacity: Theme.faded(self.t);
                 y: parent.height - self.height;
                 height: clamp(reason.preferred-height, foot.height, root.panel-height - head.height);
                 border-bottom-left-radius: Theme.flyout-radius;

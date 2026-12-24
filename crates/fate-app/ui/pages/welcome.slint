@@ -200,7 +200,7 @@ export component WelcomePage {
     property <float> t: Welcome.open ? 1 : 0;
     animate t { duration: Theme.page; easing: linear; }
     visible: root.t > 0;
-    opacity: root.t;
+    opacity: Theme.faded(root.t);
     property <bool> first: Welcome.step == 0;
 
     /// Puts the keyboard on whatever the step is about.

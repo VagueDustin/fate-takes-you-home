@@ -25,7 +25,7 @@ export component NoticeStrip {
     animate t { duration: Theme.page; easing: linear; }
     property <float> risen: Theme.ease(root.t);
     visible: root.t > 0;
-    opacity: root.t;
+    opacity: Theme.faded(root.t);
     height: (words.preferred-height + Space.sm) * root.risen;
 
     Rectangle {

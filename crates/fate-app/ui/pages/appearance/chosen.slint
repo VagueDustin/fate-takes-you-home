@@ -86,7 +86,7 @@ export component DropHint {
     property <float> t: ThemeTools.dropping ? 1 : 0;
     animate t { duration: Theme.hover; easing: ease-out; }
     visible: root.t > 0;
-    opacity: root.t;
+    opacity: Theme.faded(root.t);
     Rectangle {
         background: Theme.surface-base.with-alpha(0.94);
     }

@@ -39,7 +39,7 @@ export component TourOverlay {
     property <float> t: Welcome.touring ? 1 : 0;
     animate t { duration: Theme.page; easing: linear; }
     visible: root.t > 0;
-    opacity: root.t;
+    opacity: Theme.faded(root.t);
 
     public function take-focus() {
         next.take-focus();
